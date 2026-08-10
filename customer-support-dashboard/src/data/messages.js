@@ -1,0 +1,50 @@
+export const messages = [
+  {
+    id: 1,
+    conversationId: 1,
+    sender: 'John Doe',
+    text: 'Hi, I\'m having trouble with my recent order. Can you help?',
+    timestamp: '2026-08-10T10:00:00Z',
+    isAttachment: false,
+  },
+  {
+    id: 2,
+    conversationId: 1,
+    sender: 'Support',
+    text: 'Hello John, I\'d be happy to help. Can you please provide your order number?',
+    timestamp: '2026-08-10T10:01:00Z',
+    isAttachment: false,
+  },
+  {
+    id: 3,
+    conversationId: 1,
+    sender: 'John Doe',
+    text: 'Sure, it\'s #12345.',
+    timestamp: '2026-08-10T10:02:00Z',
+    isAttachment: false,
+  },
+  {
+    id: 4,
+    conversationId: 1,
+    sender: 'John Doe',
+    text: 'Here is a screenshot of the error.',
+    timestamp: '2026-08-10T10:02:30Z',
+    isAttachment: true,
+  },
+  {
+    id: 5,
+    conversationId: 2,
+    sender: 'Jane Smith',
+    text: 'I have a question about the Pro Plan.',
+    timestamp: '2026-08-10T11:30:00Z',
+    isAttachment: false,
+  },
+  {
+    id: 6,
+    conversationId: 3,
+    sender: 'Sam Wilson',
+    text: 'Just wanted to say thanks for the great service!',
+    timestamp: '2026-08-10T12:00:00Z',
+    isAttachment: false,
+  }
+];
