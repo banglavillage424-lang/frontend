@@ -1,0 +1,6 @@
+﻿Inlined 5 files into src/static/
+  /assets/index-B56VADwd.js
+  /assets/index-D3oMf7cD.css
+  /favicon.svg
+  /icons.svg
+  /index.html
