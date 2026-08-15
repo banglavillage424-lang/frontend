@@ -5,12 +5,16 @@ async function getPersistentToken() {
   try {
     const token = localStorage.getItem('support_persistent_token');
     return token;
-  } catch (e) {
+  } catch {
     return null;
   }
 }
 
 async function authFetch(path, options = {}) {
+  if (!supabase) {
+    throw new Error('Supabase client is not configured');
+  }
+
   const {
     data: { session },
   } = await supabase.auth.getSession();
