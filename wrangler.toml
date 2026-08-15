@@ -4,7 +4,7 @@ compatibility_date = "2025-01-01"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
-API_BASE_URL = "https://pro-backend.banglavillage424.workers.dev"
+API_BASE_URL = "https://backend.banglavillage424.workers.dev"
 
 [observability]
 enabled = true
