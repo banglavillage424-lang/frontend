@@ -66,9 +66,9 @@ export const AuthProvider = ({ children }) => {
                   setPersistentTokenValue(data.persistentToken);
                 }
               }
-            } catch {
-              console.error('Auto-create persistent session failed:', e);
-            }
+              } catch (error) {
+                console.error('Auto-create persistent session failed:', error);
+              }
           }
           if (event === 'SIGNED_OUT') {
             setPersistentTokenValue(null);

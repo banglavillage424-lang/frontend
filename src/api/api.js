@@ -38,18 +38,19 @@ async function authFetch(path, options = {}) {
     headers,
   });
 
+  const result = await res.json();
+
   if (res.status === 401) {
     await supabase.auth.signOut();
     window.location.href = '/login';
-    throw new Error('Unauthorized');
+    throw new Error(result.error || 'Unauthorized');
   }
 
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || 'Request failed');
+  if (!res.ok || result.success === false) {
+    throw new Error(result.error || result.message || 'Request failed');
   }
 
-  return res.json();
+  return result.data !== undefined ? result.data : result;
 }
 
 export const getConversations = async () => {
@@ -105,10 +106,6 @@ export const connectGmail = async () => {
 
 export const getGmailStatus = async () => {
   return authFetch('/api/channels/email/status');
-};
-
-export const handleGmailCallback = async (code, state) => {
-  return authFetch(`/api/channels/email/callback?code=${code}&state=${state}`);
 };
 
 export const disconnectGmail = async () => {
