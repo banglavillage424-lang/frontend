@@ -1,41 +1,40 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { handleGmailCallback } from '../api/api';
+import { useAuth } from '../contexts/AuthContext';
 
 const GmailCallback = () => {
-  const [status, setStatus] = useState('Authenticating...');
+  const [status, setStatus] = useState('Processing...');
   const [error, setError] = useState(null);
   const location = useLocation();
   const navigate = useNavigate();
+  const { setPersistentToken } = useAuth();
 
   useEffect(() => {
-    const processCallback = async () => {
-      const params = new URLSearchParams(location.search);
-      const code = params.get('code');
-      const state = params.get('state');
+    const params = new URLSearchParams(location.search);
+    const connected = params.get('connected');
+    const _email = params.get('email');
+    const persistentToken = params.get('persistentToken');
+    const errorParam = params.get('error');
 
-      if (!code || !state) {
-        setError('Invalid callback URL. Missing code or state.');
-        return;
+    if (errorParam) {
+      setError(errorParam);
+      setStatus('Connection failed');
+      return;
+    }
+
+    if (connected === 'true') {
+      setStatus('Authentication successful! Redirecting...');
+      if (persistentToken) {
+        setPersistentToken(persistentToken);
       }
-
-      try {
-        const result = await handleGmailCallback(code, state);
-        if (result.success) {
-          setStatus('Authentication successful! Redirecting...');
-          setTimeout(() => {
-            navigate('/settings');
-          }, 1000);
-        } else {
-          setError(result.error || 'An unknown error occurred during authentication.');
-        }
-      } catch (e) {
-        setError(e.message || 'Failed to handle Gmail callback.');
-      }
-    };
-
-    processCallback();
-  }, [location, navigate]);
+      setTimeout(() => {
+        navigate('/settings');
+      }, 1500);
+    } else {
+      setError('Invalid callback URL. Missing confirmation.');
+      setStatus('Connection failed');
+    }
+  }, [location, navigate, setPersistentToken]);
 
   return (
     <div className="flex flex-col items-center justify-center h-screen">

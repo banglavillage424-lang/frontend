@@ -108,7 +108,7 @@ const Settings = () => {
               <div>
                 <p className="font-semibold">Gmail</p>
                 {gmailStatus?.connected ? (
-                  <p className="text-sm text-green-600">Connected as {gmailStatus.account?.account_identifier}</p>
+                  <p className="text-sm text-green-600">Connected as {gmailStatus.account?.accountIdentifier}</p>
                 ) : (
                   <p className="text-sm text-gray-500">Not connected</p>
                 )}
@@ -194,7 +194,7 @@ const Settings = () => {
           </div>
         </div>
       </div>
-      <style jsx>{`
+      <style>{`
         .switch { position: relative; display: inline-block; width: 48px; height: 28px; }
         .switch input { opacity: 0; width: 0; height: 0; }
         .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; }

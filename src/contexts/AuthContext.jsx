@@ -22,7 +22,7 @@ export const AuthProvider = ({ children }) => {
   const [persistentToken, setPersistentToken] = useState(() => {
     try {
       return localStorage.getItem(PERSISTENT_TOKEN_KEY);
-    } catch (e) {
+    } catch {
       return null;
     }
   });
@@ -66,9 +66,9 @@ export const AuthProvider = ({ children }) => {
                   setPersistentTokenValue(data.persistentToken);
                 }
               }
-            } catch (e) {
-              console.error('Auto-create persistent session failed:', e);
-            }
+              } catch (error) {
+                console.error('Auto-create persistent session failed:', error);
+              }
           }
           if (event === 'SIGNED_OUT') {
             setPersistentTokenValue(null);
@@ -90,13 +90,13 @@ export const AuthProvider = ({ children }) => {
     if (token) {
       try {
         localStorage.setItem(PERSISTENT_TOKEN_KEY, token);
-      } catch (e) {
+      } catch {
         // Ignore storage errors
       }
     } else {
       try {
         localStorage.removeItem(PERSISTENT_TOKEN_KEY);
-      } catch (e) {
+      } catch {
         // Ignore storage errors
       }
     }
@@ -162,7 +162,7 @@ export const AuthProvider = ({ children }) => {
             'X-Persistent-Token': token,
           },
         });
-      } catch (e) {
+      } catch {
         // Ignore logout errors
       }
     }

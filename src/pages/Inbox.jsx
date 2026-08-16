@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Routes, Route, Link, useNavigate, useParams, useLocation, Navigate } from 'react-router-dom';
-import { getConversations, getConversation, getMessages, getEmailMeta, sendChannelMessage, getInboxChanges } from '../api/api';
-import { Menu, X, Bell, ChevronDown, Mail, Search, ChevronRight, Paperclip, Send, Star, Tag, Users, Archive } from 'lucide-react';
+import { getConversations, getConversation, getMessages, getEmailMeta, sendChannelMessage } from '../api/api';
+import { Menu, X, Bell, ChevronDown, Mail, Search, Paperclip, Send } from 'lucide-react';
 
 // Main container for the entire Inbox feature
 function Inbox() {
@@ -38,7 +38,7 @@ function Sidebar({ isMenuOpen, setMenuOpen }) {
     const isActive = location.pathname.includes(`/inbox/${to}`);
     return (
       <Link
-        to={to.split('/')[0]} // Base path for comparison
+        to={to}
         className={`flex items-center px-4 py-2 text-sm font-medium rounded-md transition-colors ${
           isActive
             ? 'bg-blue-100 text-blue-600'
@@ -198,7 +198,7 @@ function ConversationPage() {
             // Optionally, refetch messages to confirm
             const msgs = await getMessages(conversationId);
             setMessages(msgs || []);
-        } catch (e) {
+        } catch {
             setError("Failed to send message. Please try again.");
             setMessages(messages.filter(m => m.id !== optimisticMessage.id)); // Rollback
         }
