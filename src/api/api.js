@@ -1,6 +1,10 @@
 import { API_BASE } from '../config';
 import { supabase } from '../contexts/AuthContext';
 
+const REQUEST_TIMEOUT_MS = 30000;
+const MAX_RETRIES = 2;
+const RETRY_DELAY_MS = 1000;
+
 async function getPersistentToken() {
   try {
     const token = localStorage.getItem('support_persistent_token');
@@ -10,7 +14,24 @@ async function getPersistentToken() {
   }
 }
 
-async function authFetch(path, options = {}) {
+async function withTimeout(promise, timeoutMs) {
+  let timeoutId;
+  const timeoutPromise = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(new Error('Request timed out'));
+    }, timeoutMs);
+  });
+  try {
+    const result = await Promise.race([promise, timeoutPromise]);
+    clearTimeout(timeoutId);
+    return result;
+  } catch (error) {
+    clearTimeout(timeoutId);
+    throw error;
+  }
+}
+
+async function authFetch(path, options = {}, retryCount = 0) {
   if (!supabase) {
     throw new Error('Supabase client is not configured');
   }
@@ -33,12 +54,24 @@ async function authFetch(path, options = {}) {
     headers['X-Persistent-Token'] = persistentToken;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  let res;
+  try {
+    res = await withTimeout(
+      fetch(`${API_BASE}${path}`, {
+        ...options,
+        headers,
+      }),
+      REQUEST_TIMEOUT_MS
+    );
+  } catch (error) {
+    if (error.name === 'TypeError' && error.message === 'Failed to fetch') {
+      throw new Error('Network error: Unable to reach the server. Please check your connection.');
+    }
+    throw error;
+  }
 
-  const result = await res.json();
+  const contentType = res.headers.get('content-type') || '';
+  const result = contentType.includes('application/json') ? await res.json() : {};
 
   if (res.status === 401) {
     await supabase.auth.signOut();
@@ -46,8 +79,17 @@ async function authFetch(path, options = {}) {
     throw new Error(result.error || 'Unauthorized');
   }
 
+  if (res.status === 502 || res.status === 503) {
+    const message = result.error || `Upstream service unavailable (${res.status})`;
+    if (retryCount < MAX_RETRIES) {
+      await new Promise((r) => setTimeout(r, RETRY_DELAY_MS * (retryCount + 1)));
+      return authFetch(path, options, retryCount + 1);
+    }
+    throw new Error(message);
+  }
+
   if (!res.ok || result.success === false) {
-    throw new Error(result.error || result.message || 'Request failed');
+    throw new Error(result.error || result.message || `Request failed with status ${res.status}`);
   }
 
   return result.data !== undefined ? result.data : result;
