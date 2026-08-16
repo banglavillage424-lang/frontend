@@ -2,8 +2,8 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 
 import { API_BASE } from '../config';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabaseUrl = window.__VITE_SUPABASE_URL__ || import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = window.__VITE_SUPABASE_ANON_KEY__ || import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 let supabase;
 if (supabaseUrl && supabaseAnonKey) {
