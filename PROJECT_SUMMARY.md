@@ -7,7 +7,7 @@ This document provides a summary of the frontend prototype, including its struct
 Here is a list of the major files and folders created for this project:
 
 ```
-customer-support-dashboard/
+frontend/
 ├── public/
 ├── src/
 │   ├── api/
@@ -59,7 +59,7 @@ To run the frontend application, follow these steps:
 
 1.  **Navigate to the project directory**:
     ```bash
-    cd customer-support-dashboard
+    cd frontend
     ```
 
 2.  **Install dependencies** (if you haven't already):
