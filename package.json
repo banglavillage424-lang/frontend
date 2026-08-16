@@ -7,6 +7,7 @@
     "dev": "npx wrangler dev",
     "build": "vite build",
     "preview": "vite preview",
+    "postinstall": "npm run build",
     "deploy": "npx wrangler deploy",
     "tail": "npx wrangler tail"
   },
