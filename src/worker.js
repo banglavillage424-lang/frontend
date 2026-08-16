@@ -31,10 +31,10 @@ export default {
     // SPA fallback: serve index.html for client-side routes.
     const htmlEntry = registry.find((e) => e.path === '/index.html');
     if (htmlEntry) {
-      const apiBase = env.API_BASE_URL || '';
+      const apiBase = env.VITE_API_URL || '';
       let body = htmlEntry.body;
       if (apiBase) {
-        const configScript = `<script>window.__API_BASE_URL__="${apiBase}";</script>`;
+        const configScript = `<script>window.__VITE_API_URL__="${apiBase}";</script>`;
         body = body.replace(/<head[^>]*>/i, `<head>${configScript}`);
       }
       return new Response(body, {

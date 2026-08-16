@@ -4,7 +4,9 @@ compatibility_date = "2025-01-01"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
-API_BASE_URL = "https://backend.banglavillage424.workers.dev"
+VITE_API_URL = "https://backend.banglavillage424.workers.dev"
+VITE_SUPABASE_URL = "https://ruqcaxemartzmddjrjqz.supabase.co"
+VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ1cWNheGVtYXJ0em1kZGpyanF6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY1MDY0NTQsImV4cCI6MjEwMjA4MjQ1NH0.bcwaa80vwIUjPwpAqFEkI3sUXQNqOYNCvHDQUbGxaFg"
 
 [observability]
 enabled = true
