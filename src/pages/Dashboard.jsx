@@ -21,12 +21,13 @@ const Dashboard = () => {
     const fetchConversations = async () => {
       try {
         const convos = await getConversations();
-        setConversations(convos || []);
+        const list = Array.isArray(convos) ? convos : [];
+        setConversations(list);
         setStats({
-          total: convos.length,
-          unread: convos.filter((c) => c.unreadCount > 0).length,
-          attention: convos.filter((c) => c.status === 'Waiting').length,
-          resolved: convos.filter((c) => c.status === 'Resolved').length,
+          total: list.length,
+          unread: list.filter((c) => c.unreadCount > 0).length,
+          attention: list.filter((c) => c.status === 'Waiting').length,
+          resolved: list.filter((c) => c.status === 'Resolved').length,
         });
       } catch (e) {
         console.error('[Dashboard] Failed to load conversations:', e);
