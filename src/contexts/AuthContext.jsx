@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { createClient } from '@supabase/supabase-js';
 
 import { API_BASE } from '../config';
 
@@ -7,8 +8,9 @@ const supabaseAnonKey = window.__VITE_SUPABASE_ANON_KEY__ || import.meta.env.VIT
 
 let supabase;
 if (supabaseUrl && supabaseAnonKey) {
-  const { createClient } = await import('@supabase/supabase-js');
-  supabase = createClient(supabaseUrl, supabaseAnonKey);
+  supabase = createClient(supabaseUrl, supabaseAnonKey, {
+    auth: { storage: localStorage },
+  });
 }
 
 export { supabase };
@@ -16,6 +18,11 @@ export { supabase };
 const AuthContext = createContext(null);
 
 const PERSISTENT_TOKEN_KEY = 'support_persistent_token';
+
+// Module-level session cache so api.js can read the current session without
+// re-asking supabase.auth.getSession() on every request (which caused lag).
+let sessionRef = { value: null };
+export const getSessionCache = () => sessionRef.value;
 
 export const AuthProvider = ({ children }) => {
   const [session, setSession] = useState(null);
@@ -32,14 +39,20 @@ export const AuthProvider = ({ children }) => {
     let mounted = true;
 
     const init = async () => {
-      if (!supabase) {
+      try {
+        if (!supabase) {
+          if (mounted) setLoading(false);
+          return;
+        }
+        const { data } = await supabase.auth.getSession();
+        if (mounted) {
+          sessionRef.value = data.session ?? null;
+          setSession(data.session);
+        }
+      } catch (error) {
+        console.error('[Auth] Session restoration failed:', error);
+      } finally {
         if (mounted) setLoading(false);
-        return;
-      }
-      const { data } = await supabase.auth.getSession();
-      if (mounted) {
-        setSession(data.session);
-        setLoading(false);
       }
     };
 
@@ -49,6 +62,7 @@ export const AuthProvider = ({ children }) => {
     if (supabase) {
       listener = supabase.auth.onAuthStateChange(async (event, session) => {
         if (mounted) {
+          sessionRef.value = session ?? null;
           setSession(session);
           if (event === 'SIGNED_IN' && session?.access_token) {
             try {
@@ -71,6 +85,7 @@ export const AuthProvider = ({ children }) => {
               }
           }
           if (event === 'SIGNED_OUT') {
+            sessionRef.value = null;
             setPersistentTokenValue(null);
           }
         }

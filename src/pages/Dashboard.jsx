@@ -14,17 +14,27 @@ const statusBadge = {
 const Dashboard = () => {
   const [conversations, setConversations] = useState([]);
   const [stats, setStats] = useState({ total: 0, unread: 0, attention: 0, resolved: 0 });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     const fetchConversations = async () => {
-      const convos = await getConversations();
-      setConversations(convos);
-      setStats({
-        total: convos.length,
-        unread: convos.filter((c) => c.unreadCount > 0).length,
-        attention: convos.filter((c) => c.status === 'Waiting').length,
-        resolved: convos.filter((c) => c.status === 'Resolved').length,
-      });
+      try {
+        const convos = await getConversations();
+        setConversations(convos || []);
+        setStats({
+          total: convos.length,
+          unread: convos.filter((c) => c.unreadCount > 0).length,
+          attention: convos.filter((c) => c.status === 'Waiting').length,
+          resolved: convos.filter((c) => c.status === 'Resolved').length,
+        });
+      } catch (e) {
+        console.error('[Dashboard] Failed to load conversations:', e);
+        setError(e.message);
+        setConversations([]);
+      } finally {
+        setLoading(false);
+      }
     };
     fetchConversations();
   }, []);
@@ -38,10 +48,18 @@ const Dashboard = () => {
 
   return (
     <div>
-      <h2 className="page-title">Dashboard</h2>
-      <p className="page-subtitle">
-        Welcome back, here's a snapshot of your customer conversations.
-      </p>
+      {loading ? (
+        <div className="flex items-center justify-center h-64 text-gray-500">
+          <div className="text-center">Loading dashboard…</div>
+        </div>
+      ) : error ? (
+        <div className="text-red-500">Failed to load dashboard: {error}</div>
+      ) : (
+        <>
+          <h2 className="page-title">Dashboard</h2>
+          <p className="page-subtitle">
+            Welcome back, here's a snapshot of your customer conversations.
+          </p>
 
       <div className="kpi-grid" style={{ marginTop: 24 }}>
         {kpis.map((k) => (
@@ -64,30 +82,38 @@ const Dashboard = () => {
           <h3 className="panel-title">Recent Conversations</h3>
         </div>
 
-        {conversations.map((convo) => (
-          <div key={convo.id} className="convo-row">
-            <img
-              className="convo-avatar"
-              src={convo.customer.avatar}
-              alt={convo.customer.name}
-            />
-            <div className="convo-main">
-              <div className="convo-name">
-                {convo.customer.name}
-                {convo.unreadCount > 0 && <span className="unread-badge">{convo.unreadCount}</span>}
-              </div>
-              <div className="convo-preview">{convo.lastMessage}</div>
-            </div>
-            <div className="convo-meta">
-              <ChannelChip channel={convo.channel} />
-              <span className="convo-time">{convo.time}</span>
-              <span className={`badge ${statusBadge[convo.status] || 'badge-neutral'}`}>
-                {convo.status}
-              </span>
-            </div>
+        {conversations.length === 0 ? (
+          <div className="p-8 text-center text-gray-500">
+            No conversations yet. They’ll appear here when customers reach out.
           </div>
-        ))}
+        ) : (
+          conversations.map((convo) => (
+            <div key={convo.id} className="convo-row">
+              <img
+                className="convo-avatar"
+                src={convo.customer?.avatar}
+                alt={convo.customer?.name || 'Customer'}
+              />
+              <div className="convo-main">
+                <div className="convo-name">
+                  {convo.customer?.name || 'Unknown customer'}
+                  {convo.unreadCount > 0 && <span className="unread-badge">{convo.unreadCount}</span>}
+                </div>
+                <div className="convo-preview">{convo.lastMessage}</div>
+              </div>
+              <div className="convo-meta">
+                <ChannelChip channel={convo.channel} />
+                <span className="convo-time">{convo.time}</span>
+                <span className={`badge ${statusBadge[convo.status] || 'badge-neutral'}`}>
+                  {convo.status}
+                </span>
+              </div>
+            </div>
+          ))
+        )}
       </div>
+        </>
+      )}
     </div>
   );
 };

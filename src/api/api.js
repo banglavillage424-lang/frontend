@@ -1,5 +1,5 @@
 import { API_BASE } from '../config';
-import { supabase } from '../contexts/AuthContext';
+import { supabase, getSessionCache } from '../contexts/AuthContext';
 
 const REQUEST_TIMEOUT_MS = 30000;
 const MAX_RETRIES = 2;
@@ -36,9 +36,9 @@ async function authFetch(path, options = {}, retryCount = 0) {
     throw new Error('Supabase client is not configured');
   }
 
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
+  // Read the current session from the cache maintained by AuthProvider
+  // instead of calling supabase.auth.getSession() on every request.
+  const session = getSessionCache();
 
   const headers = {
     'Content-Type': 'application/json',
