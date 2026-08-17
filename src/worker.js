@@ -19,6 +19,13 @@ export default {
         return assetResponse;
       }
 
+      // If the request looks like a static asset, do not fall back to index.html.
+      // Returning index.html for a missing .js/.css file causes MIME-type errors.
+      if (isStaticAssetRequest(url.pathname)) {
+        console.warn('[Worker] Static asset not found:', url.pathname, 'status:', assetResponse.status);
+        return assetResponse;
+      }
+
       // SPA fallback: serve index.html for client-side routes
       const indexUrl = new URL('/index.html', url.origin);
       const indexResponse = await env.ASSETS.fetch(new Request(indexUrl, { method: 'GET', headers: request.headers }));
@@ -30,6 +37,16 @@ export default {
     return new Response(JSON.stringify({ success: false, error: 'Not Found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
   }
 };
+
+function isStaticAssetRequest(pathname) {
+  if (pathname.startsWith('/assets/')) {
+    return true;
+  }
+  if (/\.(js|css|map|json|svg|ico|png|jpg|jpeg|gif|webp|avif|woff|woff2|ttf|eot|otf)$/i.test(pathname)) {
+    return true;
+  }
+  return false;
+}
 
 function buildConfigScript(env) {
   return `<script>window.__VITE_API_URL__="${env.VITE_API_URL || ''}";window.__VITE_SUPABASE_URL__="${env.VITE_SUPABASE_URL || ''}";window.__VITE_SUPABASE_ANON_KEY__="${env.VITE_SUPABASE_ANON_KEY || ''}";</script>`;
