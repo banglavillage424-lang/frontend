@@ -15,7 +15,18 @@ import GmailCallback from './pages/GmailCallback';
 
 const ProtectedRoute = ({ children }) => {
   const { session, persistentToken, loading } = useAuth();
-  if (loading) return <div className="flex items-center justify-center h-screen">Loading...</div>;
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center h-screen bg-gray-50">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-gray-600">Signing you in…</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!session && !persistentToken) return <Navigate to="/login" replace />;
   return children;
 };
