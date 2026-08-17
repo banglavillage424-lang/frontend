@@ -1,4 +1,4 @@
-name: Deploy Frontend Worker
+﻿name: Deploy Frontend Worker
 
 on:
   push:
@@ -26,4 +26,3 @@ jobs:
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          workingDirectory: frontend
