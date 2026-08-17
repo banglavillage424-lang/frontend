@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth, supabase } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 
 const Login = () => {
-  const { user, loading, loginWithGoogle, createPersistentSession, supabase } = useAuth();
+  const { user, loading, loginWithGoogle, createPersistentSession } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState(null);
   const [isConnecting, setIsConnecting] = useState(false);
