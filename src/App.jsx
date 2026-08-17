@@ -7,6 +7,7 @@ import Dashboard from './pages/Dashboard';
 import Inbox from './pages/Inbox';
 import Customers from './pages/Customers';
 import KnowledgeBase from './pages/KnowledgeBase';
+import Channels from './pages/Channels';
 import AIAgent from './pages/AIAgent';
 import Settings from './pages/Settings';
 import Login from './pages/Login';
@@ -35,6 +36,9 @@ const AppRoutes = () => {
         } />
         <Route path="knowledge-base" element={
           <ProtectedRoute><KnowledgeBase /></ProtectedRoute>
+        } />
+        <Route path="channels" element={
+          <ProtectedRoute><Channels /></ProtectedRoute>
         } />
         <Route path="ai" element={
           <ProtectedRoute><AIAgent /></ProtectedRoute>

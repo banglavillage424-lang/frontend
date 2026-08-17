@@ -9,6 +9,7 @@ const titles = {
   '/inbox': 'Inbox',
   '/customers': 'Customers',
   '/knowledge-base': 'Knowledge Base',
+  '/channels': 'Channels',
   '/settings': 'Settings',
 };
 
@@ -42,9 +43,6 @@ const Topbar = ({ onMenuClick }) => {
 
       <div className="flex items-center space-x-4">
         <StatusIndicator />
-        <Link to="/settings" className="px-3 py-1.5 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700">
-          Connect
-        </Link>
         <button type="button" className="icon-btn" aria-label="Notifications">
           <BellIcon width={20} height={20} />
           <span className="bell-dot" />
