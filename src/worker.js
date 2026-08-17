@@ -13,31 +13,43 @@ export default {
 
       if (assetResponse.status === 200) {
         const contentType = assetResponse.headers.get('content-type') || '';
-        if (contentType.includes('text/html')) {
-          const html = await assetResponse.text();
-          const configScript = `<script>window.__VITE_API_URL__="${env.VITE_API_URL || ''}";window.__VITE_SUPABASE_URL__="${env.VITE_SUPABASE_URL || ''}";window.__VITE_SUPABASE_ANON_KEY__="${env.VITE_SUPABASE_ANON_KEY || ''}";</script>`;
-          const modifiedHtml = html.replace('</head>', `${configScript}</head>`);
-          return new Response(modifiedHtml, {
-            status: 200,
-            headers: { 'Content-Type': 'text/html' }
-          });
+        if (contentType.includes('text/html') || (await looksLikeHtml(assetResponse))) {
+          return injectConfig(assetResponse, env);
         }
         return assetResponse;
       }
 
+      // SPA fallback: serve index.html for client-side routes
       const indexUrl = new URL('/index.html', url.origin);
       const indexResponse = await env.ASSETS.fetch(new Request(indexUrl, { method: 'GET', headers: request.headers }));
       if (indexResponse.status === 200) {
-        const html = await indexResponse.text();
-        const configScript = `<script>window.__VITE_API_URL__="${env.VITE_API_URL || ''}";window.__VITE_SUPABASE_URL__="${env.VITE_SUPABASE_URL || ''}";window.__VITE_SUPABASE_ANON_KEY__="${env.VITE_SUPABASE_ANON_KEY || ''}";</script>`;
-        const modifiedHtml = html.replace('</head>', `${configScript}</head>`);
-        return new Response(modifiedHtml, {
-          status: 200,
-          headers: { 'Content-Type': 'text/html' }
-        });
+        return injectConfig(indexResponse, env);
       }
     }
 
     return new Response(JSON.stringify({ success: false, error: 'Not Found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
   }
 };
+
+function buildConfigScript(env) {
+  return `<script>window.__VITE_API_URL__="${env.VITE_API_URL || ''}";window.__VITE_SUPABASE_URL__="${env.VITE_SUPABASE_URL || ''}";window.__VITE_SUPABASE_ANON_KEY__="${env.VITE_SUPABASE_ANON_KEY || ''}";</script>`;
+}
+
+async function looksLikeHtml(response) {
+  try {
+    const text = await response.clone().text();
+    return /<html[\s>]/i.test(text) || /<!doctype html>/i.test(text);
+  } catch {
+    return false;
+  }
+}
+
+async function injectConfig(response, env) {
+  const html = await response.text();
+  const configScript = buildConfigScript(env);
+  const modifiedHtml = html.replace('</head>', `${configScript}</head>`);
+  return new Response(modifiedHtml, {
+    status: 200,
+    headers: { 'Content-Type': 'text/html; charset=utf-8' }
+  });
+}

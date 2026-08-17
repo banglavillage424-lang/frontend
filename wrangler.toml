@@ -6,6 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [assets]
 directory = "dist"
 binding = "ASSETS"
+run_worker_first = true
 
 [vars]
 VITE_API_URL = "https://backend.banglavillage424.workers.dev"
