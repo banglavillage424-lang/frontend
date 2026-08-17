@@ -30,9 +30,12 @@ const Channels = () => {
     try {
       setConnecting(true);
       setError(null);
-      const { authUrl } = await connectGmail();
-      if (authUrl) {
-        window.location.href = authUrl;
+      const result = await connectGmail();
+      if (result.authUrl) {
+        window.location.href = result.authUrl;
+      } else {
+        setError(result.message || result.error || 'Failed to connect Gmail');
+        setConnecting(false);
       }
     } catch (e) {
       setError(e.message);

@@ -60,9 +60,11 @@ const Settings = () => {
 
   const handleConnectGmail = async () => {
     try {
-      const { authUrl } = await connectGmail();
-      if (authUrl) {
-        window.location.href = authUrl;
+      const result = await connectGmail();
+      if (result.authUrl) {
+        window.location.href = result.authUrl;
+      } else {
+        setError(result.message || result.error || 'Failed to connect Gmail');
       }
     } catch (e) {
       setError(e.message);
