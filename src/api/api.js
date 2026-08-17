@@ -159,3 +159,27 @@ export const getGmailStatus = async () => {
 export const disconnectGmail = async () => {
   return authFetch('/api/channels/email/disconnect', { method: 'POST' });
 };
+
+export const syncGmail = async () => {
+  return authFetch('/api/channels/email/sync', { method: 'POST' });
+};
+
+export const getEmailMessages = async (opts = {}) => {
+  const limit = opts.limit ?? 20;
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (opts.source) {
+    params.set('source', opts.source);
+  }
+  return authFetch(`/api/channels/email/messages?${params.toString()}`);
+};
+
+export const getEmailMessage = async (externalId) => {
+  return authFetch(`/api/channels/email/messages/${encodeURIComponent(externalId)}`);
+};
+
+export const replyToEmail = async ({ messageId, externalId, text, subject, customPrompt }) => {
+  return authFetch('/api/channels/email/reply', {
+    method: 'POST',
+    body: JSON.stringify({ messageId, externalId, text, subject, customPrompt }),
+  });
+};

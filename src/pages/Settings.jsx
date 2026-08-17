@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { FiInfo } from 'react-icons/fi';
-import { getAgentSettings, updateAgentSettings, getGmailStatus, connectGmail, disconnectGmail } from '../api/api';
+import { getAgentSettings, updateAgentSettings, getGmailStatus, connectGmail, disconnectGmail, syncGmail } from '../api/api';
 
 const Settings = () => {
   const [settings, setSettings] = useState({
@@ -15,6 +15,7 @@ const Settings = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [saveStatus, setSaveStatus] = useState('');
+  const [syncing, setSyncing] = useState(false);
 
   const fetchStatus = async () => {
     try {
@@ -77,6 +78,19 @@ const Settings = () => {
     }
   };
 
+  const handleSyncGmail = async () => {
+    try {
+      setSyncing(true);
+      setError(null);
+      await syncGmail();
+      await fetchStatus();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   if (loading) {
     return <div>Loading settings...</div>;
   }
@@ -114,9 +128,14 @@ const Settings = () => {
                 )}
               </div>
               {gmailStatus?.connected ? (
-                <button onClick={handleDisconnectGmail} className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700">
-                  Disconnect
-                </button>
+                <div className="flex gap-2">
+                  <button onClick={handleSyncGmail} disabled={syncing} className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 disabled:opacity-50">
+                    {syncing ? 'Syncing...' : 'Sync'}
+                  </button>
+                  <button onClick={handleDisconnectGmail} className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700">
+                    Disconnect
+                  </button>
+                </div>
               ) : (
                 <button onClick={handleConnectGmail} className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">
                   Connect to Gmail

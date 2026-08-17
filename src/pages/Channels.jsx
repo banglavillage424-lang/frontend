@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { connectGmail, getGmailStatus, disconnectGmail } from '../api/api';
+import { connectGmail, getGmailStatus, disconnectGmail, syncGmail } from '../api/api';
 import { MailIcon, GlobeIcon, SmsIcon } from '../components/Icons';
 
 const Channels = () => {
   const [emailStatus, setEmailStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState(null);
 
   const fetchStatus = async () => {
@@ -46,6 +47,19 @@ const Channels = () => {
       await fetchStatus();
     } catch (e) {
       setError(e.message);
+    }
+  };
+
+  const handleSync = async () => {
+    try {
+      setSyncing(true);
+      setError(null);
+      await syncGmail();
+      await fetchStatus();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSyncing(false);
     }
   };
 
@@ -92,7 +106,12 @@ const Channels = () => {
             {connecting ? (
               <button className="btn btn-primary" disabled>Connecting...</button>
             ) : isConnected ? (
-              <button className="btn btn-danger" onClick={handleDisconnect}>Disconnect</button>
+              <>
+                <button className="btn btn-primary" onClick={handleSync} disabled={syncing}>
+                  {syncing ? 'Syncing...' : 'Sync'}
+                </button>
+                <button className="btn btn-danger" onClick={handleDisconnect}>Disconnect</button>
+              </>
             ) : (
               <button className="btn btn-primary" onClick={handleConnect}>Connect Email</button>
             )}

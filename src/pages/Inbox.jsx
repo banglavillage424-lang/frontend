@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Routes, Route, Link, useNavigate, useParams, Navigate } from 'react-router-dom';
-import { getConversations, getConversation, getMessages, getEmailMeta, sendChannelMessage } from '../api/api';
-import { Search, Paperclip, Send } from 'lucide-react';
+import { getConversations, getConversation, getMessages, getEmailMeta, sendChannelMessage, replyToEmail, syncGmail } from '../api/api';
+import { Search, Paperclip, Send, Mail } from 'lucide-react';
 
 function Inbox() {
   return (
@@ -18,7 +18,21 @@ function ConversationListPage() {
   const [conversations, setConversations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [syncing, setSyncing] = useState(false);
   const navigate = useNavigate();
+
+  const handleSync = async () => {
+    try {
+      setSyncing(true);
+      await syncGmail();
+      const data = await getConversations();
+      setConversations(data || []);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   useEffect(() => {
     const loadConversations = async () => {
@@ -41,7 +55,12 @@ function ConversationListPage() {
   return (
     <div className="bg-white rounded-lg shadow-md">
       <div className="p-4 border-b">
-        <h2 className="text-xl font-semibold">Conversations</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-semibold">Conversations</h2>
+          <button onClick={handleSync} disabled={syncing} className="text-sm text-blue-500 hover:text-blue-700 disabled:opacity-50">
+            {syncing ? 'Syncing...' : 'Sync Email'}
+          </button>
+        </div>
         <div className="mt-4 relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
           <input type="text" placeholder="Search conversations..." className="pl-10 pr-4 py-2 border rounded-lg w-full" />
@@ -52,7 +71,17 @@ function ConversationListPage() {
           <li key={convo.id} onClick={() => navigate(`/inbox/conversations/${convo.id}`)} className="flex items-center p-4 border-b hover:bg-gray-50 cursor-pointer">
             <div className="h-10 w-10 bg-gray-300 rounded-full mr-4 flex-shrink-0"></div>
             <div className="flex-1 min-w-0">
-              <p className="font-semibold truncate">{convo.customer?.name || 'Unknown Customer'}</p>
+              <div className="flex items-center">
+                <p className="font-semibold truncate">{convo.customer?.name || 'Unknown Customer'}</p>
+                {convo.channel && (
+                  <span className="ml-2 text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full flex-shrink-0">
+                    {convo.channel}
+                    {(convo.channel.includes('Email') || convo.channel.includes('Gmail')) && (
+                      <Mail className="inline h-3 w-3 ml-1" />
+                    )}
+                  </span>
+                )}
+              </div>
               <p className="text-sm text-gray-500 truncate">{convo.lastMessage}</p>
             </div>
             <div className="text-xs text-gray-400 ml-4 text-right">
@@ -112,13 +141,14 @@ function ConversationPage() {
       timestamp: new Date().toISOString()
     };
     setMessages(prev => [...prev, optimisticMessage]);
+    const messageText = newMessage;
     setNewMessage("");
 
     try {
       await sendChannelMessage('email', {
         to: conversation.customer?.email,
         subject: `Re: ${conversation?.lastMessage}`,
-        text: newMessage,
+        text: messageText,
         threadId: emailMeta?.gmailThreadId,
       });
       const msgs = await getMessages(conversationId);
