@@ -10,7 +10,9 @@ const Login = () => {
   const [supabaseMissing, setSupabaseMissing] = useState(!supabase);
 
   useEffect(() => {
+    console.log('[Login] Auth redirect check:', { user: !!user, loading, authenticated: !!user && !loading });
     if (user && !loading) {
+      console.log('[Login] Redirecting to dashboard');
       navigate('/', { replace: true });
     }
   }, [user, loading, navigate]);

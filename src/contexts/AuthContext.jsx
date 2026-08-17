@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 
 import { API_BASE } from '../config';
@@ -19,8 +19,6 @@ const AuthContext = createContext(null);
 
 const PERSISTENT_TOKEN_KEY = 'support_persistent_token';
 
-// Module-level session cache so api.js can read the current session without
-// re-asking supabase.auth.getSession() on every request (which caused lag).
 let sessionRef = { value: null };
 export const getSessionCache = () => sessionRef.value;
 
@@ -37,6 +35,10 @@ export const AuthProvider = ({ children }) => {
   const [authError, setAuthError] = useState(null);
   const [retryCount, setRetryCount] = useState(0);
 
+  // Track whether onAuthStateChange has already supplied a definitive session
+  // so init() does not overwrite it with a stale getSession() result.
+  const hasAuthResult = useRef(false);
+
   useEffect(() => {
     let mounted = true;
     let timeoutId;
@@ -44,10 +46,12 @@ export const AuthProvider = ({ children }) => {
     const init = async () => {
       try {
         if (!supabase) {
+          console.warn('[Auth] Supabase client is not configured');
           if (mounted) setLoading(false);
           return;
         }
 
+        console.log('[Auth] Initializing: restoring session...');
         const timeoutPromise = new Promise((_, reject) => {
           timeoutId = setTimeout(() => {
             reject(new Error('Session restoration timed out'));
@@ -59,15 +63,20 @@ export const AuthProvider = ({ children }) => {
           timeoutPromise,
         ]);
 
-        if (mounted) {
+        if (mounted && !hasAuthResult.current) {
+          console.log('[Auth] Initial getSession result:', data.session ? 'FOUND' : 'NOT FOUND');
           sessionRef.value = data.session ?? null;
           setSession(data.session);
           setAuthError(null);
+        } else if (mounted && hasAuthResult.current) {
+          console.log('[Auth] Skipping init session update because onAuthStateChange already provided a result');
         }
       } catch (error) {
-        if (mounted) {
+        if (mounted && !hasAuthResult.current) {
           console.error('[Auth] Session restoration failed:', error);
           setAuthError(error.message || 'Failed to restore session');
+        } else if (mounted) {
+          console.error('[Auth] Session restoration failed after listener result:', error);
         }
       } finally {
         if (mounted) setLoading(false);
@@ -80,13 +89,16 @@ export const AuthProvider = ({ children }) => {
     if (supabase) {
       listener = supabase.auth.onAuthStateChange(async (event, session) => {
         if (mounted) {
+          hasAuthResult.current = true;
           sessionRef.value = session ?? null;
           setSession(session);
           setAuthError(null);
+          console.log('[Auth] State changed:', event, session ? 'FOUND' : 'NOT FOUND');
 
           if (event === 'SIGNED_IN' && session?.access_token) {
             if (API_BASE) {
               try {
+                console.log('[Auth] Creating persistent session on backend...');
                 const res = await fetch(`${API_BASE}/api/auth/session`, {
                   method: 'POST',
                   headers: {
@@ -100,18 +112,22 @@ export const AuthProvider = ({ children }) => {
                   if (data.persistentToken) {
                     setPersistentTokenValue(data.persistentToken);
                   }
+                  console.log('[Auth] Persistent session created');
                 } else {
                   const text = await res.text();
                   console.error('[Auth] Backend session creation failed:', res.status, text);
                   setAuthError(text || `Backend session creation failed (${res.status})`);
                 }
               } catch (error) {
-                console.error('Auto-create persistent session failed:', error);
+                console.error('[Auth] Backend session creation error:', error);
                 setAuthError(error.message || 'Failed to create persistent session');
               }
+            } else {
+              console.log('[Auth] API_BASE is empty, skipping backend session creation');
             }
           }
           if (event === 'SIGNED_OUT') {
+            console.log('[Auth] User signed out');
             sessionRef.value = null;
             setPersistentTokenValue(null);
           }
@@ -146,6 +162,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const retrySession = () => {
+    hasAuthResult.current = false;
     setAuthError(null);
     setRetryCount((c) => c + 1);
   };
@@ -208,7 +225,6 @@ export const AuthProvider = ({ children }) => {
     if (error) throw error;
     setPersistentTokenValue(null);
 
-    // Also destroy persistent session on backend
     const token = persistentToken;
     if (token) {
       try {

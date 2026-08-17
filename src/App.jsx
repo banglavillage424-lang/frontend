@@ -17,6 +17,7 @@ const ProtectedRoute = ({ children }) => {
   const { session, persistentToken, loading } = useAuth();
 
   if (loading) {
+    console.log('[Route] Auth loading...');
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-gray-50">
         <div className="text-center">
@@ -27,7 +28,11 @@ const ProtectedRoute = ({ children }) => {
     );
   }
 
-  if (!session && !persistentToken) return <Navigate to="/login" replace />;
+  if (!session && !persistentToken) {
+    console.log('[Route] No session or persistent token, redirecting to /login');
+    return <Navigate to="/login" replace />;
+  }
+  console.log('[Route] Access granted:', { hasSession: !!session, hasPersistentToken: !!persistentToken });
   return children;
 };
 

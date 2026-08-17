@@ -74,6 +74,12 @@ async function authFetch(path, options = {}, retryCount = 0) {
   const result = contentType.includes('application/json') ? await res.json() : {};
 
   if (res.status === 401) {
+    const cachedSession = getSessionCache();
+    if (cachedSession?.access_token) {
+      console.warn('[API] Backend returned 401 but Supabase session is still present. Treating as backend error.');
+      throw new Error(result.error || 'Authorization failed');
+    }
+    console.warn('[API] No Supabase session cached. Signing out and redirecting to login.');
     await supabase.auth.signOut();
     window.location.href = '/login';
     throw new Error(result.error || 'Unauthorized');
