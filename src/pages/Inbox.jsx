@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Routes, Route, Link, useNavigate, useParams, Navigate } from 'react-router-dom';
-import { getConversations, getConversation, getMessages, getEmailMeta, sendChannelMessage, replyToEmail, syncGmail } from '../api/api';
+import { getConversations, getConversation, getMessages, getEmailMeta, sendChannelMessage, syncGmail } from '../api/api';
 import { Search, Paperclip, Send, Mail } from 'lucide-react';
 
 function Inbox() {
@@ -103,6 +103,7 @@ function ConversationPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [newMessage, setNewMessage] = useState("");
+  const [pendingTempIds, setPendingTempIds] = useState(new Set());
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
@@ -118,6 +119,7 @@ function ConversationPage() {
         setConversation(convo);
         setMessages(msgs || []);
         setEmailMeta(meta);
+        setPendingTempIds(new Set());
       } catch (e) {
         setError(e.message);
       } finally {
@@ -131,31 +133,65 @@ function ConversationPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  const refreshMessages = useCallback(async () => {
+    try {
+      const msgs = await getMessages(conversationId);
+      setMessages(msgs || []);
+      setPendingTempIds(new Set());
+    } catch (e) {
+      console.error('Failed to refresh messages:', e);
+    }
+  }, [conversationId]);
+
+  useEffect(() => {
+    const interval = setInterval(refreshMessages, 3000);
+    return () => clearInterval(interval);
+  }, [conversationId, refreshMessages]);
+
   const handleSendMessage = async () => {
     if (!newMessage.trim()) return;
 
+    const messageText = newMessage;
+    const tempId = `temp-${Date.now()}`;
+    setPendingTempIds(prev => new Set([...prev, tempId]));
+
     const optimisticMessage = {
-      id: `temp-${Date.now()}`,
-      text: newMessage,
+      id: tempId,
+      text: messageText,
       direction: 'outbound',
       timestamp: new Date().toISOString()
     };
     setMessages(prev => [...prev, optimisticMessage]);
-    const messageText = newMessage;
     setNewMessage("");
 
     try {
-      await sendChannelMessage('email', {
+      const result = await sendChannelMessage('email', {
         to: conversation.customer?.email,
         subject: `Re: ${conversation?.lastMessage}`,
         text: messageText,
         threadId: emailMeta?.gmailThreadId,
       });
-      const msgs = await getMessages(conversationId);
-      setMessages(msgs || []);
-    } catch {
-      setError("Failed to send message. Please try again.");
-      setMessages(messages.filter(m => m.id !== optimisticMessage.id));
+
+      if (!result.success || result.persisted === false) {
+        setError(result.message || "Failed to send message.");
+        setMessages(prev => prev.filter(m => m.id !== tempId));
+        setPendingTempIds(prev => {
+          const next = new Set(prev);
+          next.delete(tempId);
+          return next;
+        });
+        return;
+      }
+
+      await refreshMessages();
+    } catch (e) {
+      setError(e.message || "Failed to send message. Please try again.");
+      setMessages(prev => prev.filter(m => m.id !== tempId));
+      setPendingTempIds(prev => {
+        const next = new Set(prev);
+        next.delete(tempId);
+        return next;
+      });
     }
   };
 
@@ -175,8 +211,11 @@ function ConversationPage() {
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {messages.map(msg => (
           <div key={msg.id} className={`flex ${msg.direction === 'inbound' ? 'justify-start' : 'justify-end'}`}>
-            <div className={`max-w-xs lg:max-w-md p-3 rounded-lg ${msg.direction === 'inbound' ? 'bg-gray-200' : 'bg-blue-500 text-white'}`}>
+            <div className={`max-w-xs lg:max-w-md p-3 rounded-lg ${msg.direction === 'inbound' ? 'bg-gray-200' : pendingTempIds.has(msg.id) ? 'bg-orange-100' : 'bg-blue-500 text-white'}`}>
               <p>{msg.text}</p>
+              {pendingTempIds.has(msg.id) && (
+                <span className="text-xs opacity-70">Sending...</span>
+              )}
               <p className={`text-xs mt-1 ${msg.direction === 'inbound' ? 'text-gray-500' : 'text-blue-100'} text-right`}>
                 {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </p>
