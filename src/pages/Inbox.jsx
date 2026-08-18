@@ -26,12 +26,6 @@ function ConversationListPage() {
       setSyncing(true);
       await syncGmail();
       const data = await getConversations();
-      // TEMPORARY DIAGNOSTIC: prove what the frontend actually receives.
-      console.log('[frontend][diagnostic] conversations received', {
-        count: Array.isArray(data) ? data.length : 0,
-        ids: Array.isArray(data) ? data.map((c) => c.id) : [],
-        channels: Array.isArray(data) ? data.map((c) => c.channel) : [],
-      });
       setConversations(data || []);
     } catch (e) {
       setError(e.message);
@@ -44,14 +38,8 @@ function ConversationListPage() {
     const loadConversations = async () => {
       try {
         setLoading(true);
-      const data = await getConversations();
-      // TEMPORARY DIAGNOSTIC: prove what the frontend actually receives.
-      console.log('[frontend][diagnostic] conversations received', {
-        count: Array.isArray(data) ? data.length : 0,
-        ids: Array.isArray(data) ? data.map((c) => c.id) : [],
-        channels: Array.isArray(data) ? data.map((c) => c.channel) : [],
-      });
-      setConversations(data || []);
+        const data = await getConversations();
+        setConversations(data || []);
       } catch (e) {
         setError(e.message);
       } finally {
