@@ -34,6 +34,7 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState(null);
   const [retryCount, setRetryCount] = useState(0);
+  const [business, setBusiness] = useState(null);
 
   // Track whether onAuthStateChange has already supplied a definitive session
   // so init() does not overwrite it with a stale getSession() result.
@@ -125,6 +126,7 @@ export const AuthProvider = ({ children }) => {
             } else {
               console.log('[Auth] API_BASE is empty, skipping backend session creation');
             }
+            fetchBusiness(session.access_token);
           }
           if (event === 'SIGNED_OUT') {
             console.log('[Auth] User signed out');
@@ -158,6 +160,25 @@ export const AuthProvider = ({ children }) => {
       } catch {
         // Ignore storage errors
       }
+    }
+  };
+
+  const fetchBusiness = async (accessToken) => {
+    if (!API_BASE || !accessToken) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/business`, {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setBusiness(data.data || null);
+      } else {
+        setBusiness(null);
+      }
+    } catch {
+      setBusiness(null);
     }
   };
 
@@ -224,6 +245,7 @@ export const AuthProvider = ({ children }) => {
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
     setPersistentTokenValue(null);
+    setBusiness(null);
 
     const token = persistentToken;
     if (token) {
@@ -247,12 +269,14 @@ export const AuthProvider = ({ children }) => {
     persistentToken,
     loading,
     authError,
+    business,
     loginWithGoogle,
     logout,
     createPersistentSession,
     setPersistentToken: setPersistentTokenValue,
     retrySession,
     clearAuthError,
+    fetchBusiness,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

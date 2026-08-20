@@ -183,3 +183,44 @@ export const replyToEmail = async ({ messageId, externalId, text, subject, custo
     body: JSON.stringify({ messageId, externalId, text, subject, customPrompt }),
   });
 };
+
+export const processAiMessage = async (conversationId, messageId, regenerate = false) => {
+  return authFetch('/api/ai/process', {
+    method: 'POST',
+    body: JSON.stringify({ conversationId, messageId, regenerate }),
+  });
+};
+
+export const getAiDocuments = async () => {
+  return authFetch('/api/ai/documents');
+};
+
+export const uploadAiDocument = async (file, description = '') => {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('description', description);
+  return authFetch('/api/ai/documents', {
+    method: 'POST',
+    body: formData,
+    headers: {
+      'Content-Type': undefined,
+    },
+  });
+};
+
+export const deleteAiDocument = async (documentId) => {
+  return authFetch(`/api/ai/documents/${documentId}`, {
+    method: 'DELETE',
+  });
+};
+
+export const getAiConfig = async () => {
+  return authFetch('/api/ai/config');
+};
+
+export const updateAiConfig = async (config) => {
+  return authFetch('/api/ai/config', {
+    method: 'PATCH',
+    body: JSON.stringify(config),
+  });
+};
