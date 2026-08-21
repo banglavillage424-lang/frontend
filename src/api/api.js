@@ -139,7 +139,26 @@ async function authFetch(path, options = {}, retryCount = 0) {
   }
 
   if (!res.ok || result.success === false) {
-    throw new Error(result.error || result.message || `Request failed with status ${res.status}`);
+    // Surface safe, friendly errors based on status while preserving the
+    // server's diagnostic message (never stack traces / secrets).
+    const serverMsg = result.error || result.message;
+    const detail = [serverMsg, result.requestId && `(ref: ${result.requestId})`]
+      .filter(Boolean)
+      .join(' ');
+
+    if (res.status === 401) {
+      throw new Error('Your login session has expired. Please sign in again.');
+    }
+    if (res.status === 403) {
+      throw new Error('You are not authorized to connect this email account.');
+    }
+    if (res.status === 400) {
+      throw new Error(detail || 'Invalid request. Please check the provided information and try again.');
+    }
+    if (res.status === 503 && result.error === 'EMAIL_OAUTH_NOT_CONFIGURED') {
+      throw new Error('Gmail connection is not available: the server is missing OAuth configuration. Please contact support.');
+    }
+    throw new Error(detail || `Request failed with status ${res.status}`);
   }
 
   return result.data !== undefined ? result.data : result;
