@@ -16,7 +16,7 @@ const navigation = [
 ];
 
 const Sidebar = ({ open, onClose }) => {
-  const { user, logout } = useAuth();
+  const { user, business, logout } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -66,7 +66,7 @@ const Sidebar = ({ open, onClose }) => {
           )}
           <div className="profile-meta">
             <div className="profile-name">{user?.user_metadata?.full_name || user?.email || 'User'}</div>
-            <div className="profile-role">Admin</div>
+            <div className="profile-role">{business?.name || 'Business'}</div>
           </div>
           <button className="icon-btn" type="button" title="Log out" aria-label="Log out" onClick={handleLogout}>
             <LogoutIcon width={18} height={18} />

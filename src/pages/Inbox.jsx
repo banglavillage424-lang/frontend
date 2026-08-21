@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Routes, Route, Link, useNavigate, useParams, Navigate } from 'react-router-dom';
-import { getConversations, getConversation, getMessages, getEmailMeta, sendChannelMessage, syncGmail } from '../api/api';
-import { Search, Paperclip, Send, Mail } from 'lucide-react';
+import { getConversations, getConversation, getMessages, getEmailMeta, sendChannelMessage, syncGmail, processAiMessage } from '../api/api';
+import { Search, Paperclip, Send, Mail, Loader2, RefreshCw, Check, X, Edit3, Wand2 } from 'lucide-react';
 
 function Inbox() {
   return (
@@ -104,6 +104,11 @@ function ConversationPage() {
   const [error, setError] = useState(null);
   const [newMessage, setNewMessage] = useState("");
   const [pendingTempIds, setPendingTempIds] = useState(new Set());
+  const [aiDraft, setAiDraft] = useState(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState(null);
+  const [editingDraft, setEditingDraft] = useState(false);
+  const [editedDraft, setEditedDraft] = useState("");
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
@@ -147,6 +152,97 @@ function ConversationPage() {
     const interval = setInterval(refreshMessages, 3000);
     return () => clearInterval(interval);
   }, [conversationId, refreshMessages]);
+
+  const handleGenerateAiReply = async () => {
+    if (!conversationId) return;
+    
+    setAiLoading(true);
+    setAiError(null);
+    setAiDraft(null);
+    
+    try {
+      const lastMessage = messages.filter(m => m.direction === 'inbound').pop();
+      if (!lastMessage) {
+        setAiError('No customer message to respond to.');
+        setAiLoading(false);
+        return;
+      }
+      
+      const result = await processAiMessage(conversationId, lastMessage.id);
+      setAiDraft(result);
+      setEditingDraft(false);
+      setEditedDraft(result.reply || '');
+    } catch (e) {
+      setAiError(e.message || 'Failed to generate AI reply.');
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleRegenerateAiReply = async () => {
+    if (!conversationId) return;
+    
+    setAiLoading(true);
+    setAiError(null);
+    setAiDraft(null);
+    
+    try {
+      const lastMessage = messages.filter(m => m.direction === 'inbound').pop();
+      if (!lastMessage) {
+        setAiError('No customer message to respond to.');
+        setAiLoading(false);
+        return;
+      }
+      
+      const result = await processAiMessage(conversationId, lastMessage.id, true);
+      setAiDraft(result);
+      setEditingDraft(false);
+      setEditedDraft(result.reply || '');
+    } catch (e) {
+      setAiError(e.message || 'Failed to regenerate AI reply.');
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleApproveAndSend = async () => {
+    const textToSend = editingDraft ? editedDraft : (aiDraft?.reply || '');
+    if (!textToSend.trim() || !conversation) return;
+
+    const tempId = `temp-${Date.now()}`;
+    setPendingTempIds(prev => new Set([...prev, tempId]));
+    setAiDraft(null);
+    setEditingDraft(false);
+    setAiError(null);
+
+    try {
+      const result = await sendChannelMessage('email', {
+        to: conversation.customer?.email,
+        subject: `Re: ${conversation?.lastMessage}`,
+        text: textToSend,
+        threadId: emailMeta?.gmailThreadId,
+      });
+
+      if (!result.success || result.persisted === false) {
+        setError(result.message || "Failed to send approved message.");
+        setPendingTempIds(prev => {
+          const next = new Set(prev);
+          next.delete(tempId);
+          return next;
+        });
+        return;
+      }
+
+      await refreshMessages();
+    } catch (e) {
+      setError(e.message || "Failed to send approved message. Please try again.");
+      setPendingTempIds(prev => {
+        const next = new Set(prev);
+        next.delete(tempId);
+        return next;
+      });
+    }
+  };
 
   const handleSendMessage = async () => {
     if (!newMessage.trim()) return;
@@ -223,6 +319,114 @@ function ConversationPage() {
           </div>
         ))}
         <div ref={messagesEndRef} />
+        
+        {/* AI Draft Section */}
+        {(aiLoading || aiDraft || aiError) && (
+          <div className="mt-4 p-4 border rounded-lg bg-indigo-50">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-sm font-semibold text-indigo-800 flex items-center gap-2">
+                {aiLoading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Generating AI Reply...
+                  </>
+                ) : (
+                  <>
+                    <Wand2 className="h-4 w-4" />
+                    AI Suggested Reply
+                  </>
+                )}
+              </h3>
+              {aiDraft && !aiLoading && (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-indigo-600">{Math.round((aiDraft.confidence || 0) * 100)}% confidence</span>
+                  <span className="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">{aiDraft.intent || 'draft'}</span>
+                </div>
+              )}
+            </div>
+            
+            {aiError && (
+              <div className="text-sm text-red-600 mb-2">{aiError}</div>
+            )}
+            
+            {aiDraft && !aiLoading && (
+              <>
+                {editingDraft ? (
+                  <textarea
+                    className="w-full p-2 border rounded-md text-sm mb-2"
+                    rows={4}
+                    value={editedDraft}
+                    onChange={e => setEditedDraft(e.target.value)}
+                  />
+                ) : (
+                  <div className="bg-white p-3 rounded-md text-sm mb-2 border">
+                    {aiDraft.reply}
+                  </div>
+                )}
+                
+                <div className="flex items-center gap-2">
+                  {editingDraft ? (
+                    <>
+                      <button
+                        onClick={() => {
+                          setEditingDraft(false);
+                          setEditedDraft(aiDraft.reply || '');
+                        }}
+                        className="text-xs px-3 py-1.5 bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
+                      >
+                        Cancel Edit
+                      </button>
+                      <button
+                        onClick={handleApproveAndSend}
+                        className="text-xs px-3 py-1.5 bg-green-600 text-white rounded hover:bg-green-700"
+                      >
+                        Approve & Send
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => {
+                          setEditingDraft(true);
+                          setEditedDraft(aiDraft.reply || '');
+                        }}
+                        className="text-xs px-3 py-1.5 bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 flex items-center gap-1"
+                      >
+                        <Edit3 className="h-3 w-3" />
+                        Edit
+                      </button>
+                      <button
+                        onClick={handleRegenerateAiReply}
+                        disabled={aiLoading}
+                        className="text-xs px-3 py-1.5 bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${aiLoading ? 'animate-spin' : ''}`} />
+                        Regenerate
+                      </button>
+                      <button
+                        onClick={handleApproveAndSend}
+                        className="text-xs px-3 py-1.5 bg-green-600 text-white rounded hover:bg-green-700 flex items-center gap-1"
+                      >
+                        <Check className="h-3 w-3" />
+                        Approve & Send
+                      </button>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+            
+            {!aiDraft && !aiLoading && !aiError && (
+              <button
+                onClick={handleGenerateAiReply}
+                className="text-sm px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 flex items-center gap-2"
+              >
+                <Wand2 className="h-4 w-4" />
+                Generate AI Reply
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <div className="p-4 border-t flex items-center">
         <button className="mr-2 text-gray-500 hover:text-gray-700">
