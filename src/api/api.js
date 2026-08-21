@@ -73,16 +73,60 @@ async function authFetch(path, options = {}, retryCount = 0) {
   const contentType = res.headers.get('content-type') || '';
   const result = contentType.includes('application/json') ? await res.json() : {};
 
-  if (res.status === 401) {
+  if (res.status === 401 && retryCount === 0) {
     const cachedSession = getSessionCache();
     if (cachedSession?.access_token) {
-      console.warn('[API] Backend returned 401 but Supabase session is still present. Treating as backend error.');
-      throw new Error(result.error || 'Authorization failed');
+      try {
+        const { error: userError } = await supabase.auth.getUser();
+        if (userError) {
+          await supabase.auth.signOut();
+          window.location.href = '/login';
+          throw new Error(result.error || 'Session expired. Please sign in again.');
+        }
+
+        const { data: { session: freshSession } } = await supabase.auth.getSession();
+        if (!freshSession?.access_token) {
+          await supabase.auth.signOut();
+          window.location.href = '/login';
+          throw new Error('Session expired. Please sign in again.');
+        }
+
+        const freshHeaders = {
+          'Content-Type': 'application/json',
+          ...(options.headers || {}),
+          Authorization: `Bearer ${freshSession.access_token}`,
+        };
+        const freshPersistentToken = await getPersistentToken();
+        if (freshPersistentToken) {
+          freshHeaders['X-Persistent-Token'] = freshPersistentToken;
+        }
+
+        const freshRes = await withTimeout(
+          fetch(`${API_BASE}${path}`, {
+            ...options,
+            headers: freshHeaders,
+          }),
+          REQUEST_TIMEOUT_MS
+        );
+
+        const freshContentType = freshRes.headers.get('content-type') || '';
+        const freshResult = freshContentType.includes('application/json') ? await freshRes.json() : {};
+
+        if (!freshRes.ok || freshResult.success === false) {
+          throw new Error(freshResult.error || freshResult.message || `Request failed with status ${freshRes.status}`);
+        }
+
+        return freshResult.data !== undefined ? freshResult.data : freshResult;
+      } catch (refreshError) {
+        await supabase.auth.signOut();
+        window.location.href = '/login';
+        throw new Error('Session expired. Please sign in again.');
+      }
+    } else {
+      await supabase.auth.signOut();
+      window.location.href = '/login';
+      throw new Error(result.error || 'Unauthorized');
     }
-    console.warn('[API] No Supabase session cached. Signing out and redirecting to login.');
-    await supabase.auth.signOut();
-    window.location.href = '/login';
-    throw new Error(result.error || 'Unauthorized');
   }
 
   if (res.status === 502 || res.status === 503) {
