@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Routes, Route, Link, useNavigate, useParams, Navigate } from 'react-router-dom';
-import { getConversations, getConversation, getMessages, getEmailMeta, sendChannelMessage, syncGmail, processAiMessage } from '../api/api';
+import { getConversations, getConversation, getMessages, sendMessengerMessage, processAiMessage, updateConversationAi } from '../api/api';
 import { Search, Paperclip, Send, Mail, Loader2, RefreshCw, Check, X, Edit3, Wand2 } from 'lucide-react';
 
 function Inbox() {
@@ -21,10 +21,9 @@ function ConversationListPage() {
   const [syncing, setSyncing] = useState(false);
   const navigate = useNavigate();
 
-  const handleSync = async () => {
+  const handleRefresh = async () => {
     try {
       setSyncing(true);
-      await syncGmail();
       const data = await getConversations();
       setConversations(data || []);
     } catch (e) {
@@ -57,8 +56,8 @@ function ConversationListPage() {
       <div className="p-4 border-b">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-semibold">Conversations</h2>
-          <button onClick={handleSync} disabled={syncing} className="text-sm text-blue-500 hover:text-blue-700 disabled:opacity-50">
-            {syncing ? 'Syncing...' : 'Sync Email'}
+          <button onClick={handleRefresh} disabled={syncing} className="text-sm text-blue-500 hover:text-blue-700 disabled:opacity-50">
+            {syncing ? 'Refreshing...' : 'Refresh'}
           </button>
         </div>
         <div className="mt-4 relative">
@@ -76,9 +75,11 @@ function ConversationListPage() {
                 {convo.channel && (
                   <span className="ml-2 text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full flex-shrink-0">
                     {convo.channel}
-                    {(convo.channel.includes('Email') || convo.channel.includes('Gmail')) && (
-                      <Mail className="inline h-3 w-3 ml-1" />
-                    )}
+                  </span>
+                )}
+                {convo.ai_enabled !== undefined && (
+                  <span className={`ml-2 text-xs px-2 py-0.5 rounded-full flex-shrink-0 ${convo.ai_enabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                    AI {convo.ai_enabled ? 'ON' : 'OFF'}
                   </span>
                 )}
               </div>
@@ -99,7 +100,6 @@ function ConversationPage() {
   const { conversationId } = useParams();
   const [messages, setMessages] = useState([]);
   const [conversation, setConversation] = useState(null);
-  const [emailMeta, setEmailMeta] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [newMessage, setNewMessage] = useState("");
@@ -109,21 +109,42 @@ function ConversationPage() {
   const [aiError, setAiError] = useState(null);
   const [editingDraft, setEditingDraft] = useState(false);
   const [editedDraft, setEditedDraft] = useState("");
+  const [aiEnabled, setAiEnabled] = useState(false);
+  const [savingAi, setSavingAi] = useState(false);
   const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    if (conversation?.aiEnabled !== undefined) {
+      setAiEnabled(conversation.aiEnabled);
+    }
+  }, [conversation?.aiEnabled]);
+
+  const handleAiToggle = async () => {
+    if (!conversationId) return;
+    const newValue = !aiEnabled;
+    setSavingAi(true);
+    try {
+      await updateConversationAi(conversationId, newValue);
+      setAiEnabled(newValue);
+      setConversation(prev => prev ? { ...prev, aiEnabled: newValue } : prev);
+    } catch (e) {
+      setError(e.message || 'Failed to update AI setting');
+    } finally {
+      setSavingAi(false);
+    }
+  };
 
   useEffect(() => {
     const fetchConversation = async () => {
       if (!conversationId) return;
       try {
         setLoading(true);
-        const [convo, msgs, meta] = await Promise.all([
+        const [convo, msgs] = await Promise.all([
           getConversation(conversationId),
           getMessages(conversationId),
-          getEmailMeta(conversationId)
         ]);
         setConversation(convo);
         setMessages(msgs || []);
-        setEmailMeta(meta);
         setPendingTempIds(new Set());
       } catch (e) {
         setError(e.message);
@@ -155,11 +176,11 @@ function ConversationPage() {
 
   const handleGenerateAiReply = async () => {
     if (!conversationId) return;
-    
+
     setAiLoading(true);
     setAiError(null);
     setAiDraft(null);
-    
+
     try {
       const lastMessage = messages.filter(m => m.direction === 'inbound').pop();
       if (!lastMessage) {
@@ -167,7 +188,7 @@ function ConversationPage() {
         setAiLoading(false);
         return;
       }
-      
+
       const result = await processAiMessage(conversationId, lastMessage.id);
       setAiDraft(result);
       setEditingDraft(false);
@@ -181,11 +202,11 @@ function ConversationPage() {
 
   const handleRegenerateAiReply = async () => {
     if (!conversationId) return;
-    
+
     setAiLoading(true);
     setAiError(null);
     setAiDraft(null);
-    
+
     try {
       const lastMessage = messages.filter(m => m.direction === 'inbound').pop();
       if (!lastMessage) {
@@ -193,7 +214,7 @@ function ConversationPage() {
         setAiLoading(false);
         return;
       }
-      
+
       const result = await processAiMessage(conversationId, lastMessage.id, true);
       setAiDraft(result);
       setEditingDraft(false);
@@ -216,14 +237,12 @@ function ConversationPage() {
     setAiError(null);
 
     try {
-      const result = await sendChannelMessage('email', {
-        to: conversation.customer?.email,
-        subject: `Re: ${conversation?.lastMessage}`,
+      const result = await sendMessengerMessage({
+        conversationId: conversation.id,
         text: textToSend,
-        threadId: emailMeta?.gmailThreadId,
       });
 
-      if (!result.success || result.persisted === false) {
+      if (!result.success) {
         setError(result.message || "Failed to send approved message.");
         setPendingTempIds(prev => {
           const next = new Set(prev);
@@ -261,14 +280,12 @@ function ConversationPage() {
     setNewMessage("");
 
     try {
-      const result = await sendChannelMessage('email', {
-        to: conversation.customer?.email,
-        subject: `Re: ${conversation?.lastMessage}`,
+      const result = await sendMessengerMessage({
+        conversationId: conversation.id,
         text: messageText,
-        threadId: emailMeta?.gmailThreadId,
       });
 
-      if (!result.success || result.persisted === false) {
+      if (!result.success) {
         setError(result.message || "Failed to send message.");
         setMessages(prev => prev.filter(m => m.id !== tempId));
         setPendingTempIds(prev => {
@@ -299,10 +316,22 @@ function ConversationPage() {
     <div className="flex flex-col h-full bg-white rounded-lg shadow-md">
       <div className="p-4 border-b flex items-center justify-between">
         <div>
-          <h2 className="font-semibold">{conversation.customer.name}</h2>
-          <p className="text-sm text-gray-500">{conversation.customer.email}</p>
+          <h2 className="font-semibold">{conversation.customer?.name || 'Messenger Customer'}</h2>
+          <p className="text-sm text-gray-500">{conversation.customer?.external_customer_id || conversation.customer?.email || 'Messenger Customer'}</p>
         </div>
-        <Link to={`/inbox/details/${conversationId}`} className="text-sm text-blue-500">Details</Link>
+        <div className="flex items-center gap-3">
+          <span className={`text-xs px-2 py-1 rounded-full ${aiEnabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+            AI Auto Reply: {aiEnabled ? 'ON' : 'OFF'}
+          </span>
+          <button
+            onClick={handleAiToggle}
+            disabled={savingAi}
+            className={`px-3 py-1 rounded-full text-xs font-medium transition disabled:opacity-50 ${aiEnabled ? 'bg-red-100 text-red-700 hover:bg-red-200' : 'bg-green-100 text-green-700 hover:bg-green-200'}`}
+          >
+            {savingAi ? 'Saving...' : aiEnabled ? 'Turn AI Off' : 'Turn AI On'}
+          </button>
+          <Link to={`/inbox/details/${conversationId}`} className="text-sm text-blue-500">Details</Link>
+        </div>
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {messages.map(msg => (
@@ -319,7 +348,7 @@ function ConversationPage() {
           </div>
         ))}
         <div ref={messagesEndRef} />
-        
+
         {/* AI Draft Section */}
         {(aiLoading || aiDraft || aiError) && (
           <div className="mt-4 p-4 border rounded-lg bg-indigo-50">
@@ -344,11 +373,11 @@ function ConversationPage() {
                 </div>
               )}
             </div>
-            
+
             {aiError && (
               <div className="text-sm text-red-600 mb-2">{aiError}</div>
             )}
-            
+
             {aiDraft && !aiLoading && (
               <>
                 {editingDraft ? (
@@ -363,7 +392,7 @@ function ConversationPage() {
                     {aiDraft.reply}
                   </div>
                 )}
-                
+
                 <div className="flex items-center gap-2">
                   {editingDraft ? (
                     <>
@@ -415,7 +444,7 @@ function ConversationPage() {
                 </div>
               </>
             )}
-            
+
             {!aiDraft && !aiLoading && !aiError && (
               <button
                 onClick={handleGenerateAiReply}
@@ -450,16 +479,50 @@ function ConversationPage() {
 
 function CustomerDetailsPage() {
   const { conversationId } = useParams();
+  const [customer, setCustomer] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    const loadCustomer = async () => {
+      if (!conversationId) return;
+      try {
+        setLoading(true);
+        const convo = await getConversation(conversationId);
+        if (convo?.customer?.id) {
+          const data = await getCustomer(convo.customer.id);
+          setCustomer(data || convo.customer);
+        } else {
+          setCustomer(convo?.customer || null);
+        }
+      } catch (e) {
+        setError(e.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadCustomer();
+  }, [conversationId]);
+
+  if (loading) return <div className="flex items-center justify-center h-64 text-gray-500">Loading customer details...</div>;
+  if (error) return <div className="text-red-500">Error: {error}</div>;
 
   return (
     <div className="bg-white p-6 rounded-lg shadow-md">
       <h2 className="text-xl font-semibold mb-4">Customer Details</h2>
-      <p className="text-gray-500">Details for conversation ID: {conversationId}</p>
-      <div className="mt-4 space-y-2">
-        <p><strong>Name:</strong> Jane Doe</p>
-        <p><strong>Email:</strong> jane.doe@example.com</p>
-        <p><strong>Status:</strong> Active</p>
-      </div>
+      {customer ? (
+        <div className="mt-4 space-y-2">
+          <p><strong>Name:</strong> {customer.name || 'Messenger Customer'}</p>
+          <p><strong>Email:</strong> {customer.email || 'N/A'}</p>
+          <p><strong>Phone:</strong> {customer.phone || 'N/A'}</p>
+          <p><strong>Company:</strong> {customer.company || 'N/A'}</p>
+          <p><strong>Location:</strong> {customer.location || 'N/A'}</p>
+          <p><strong>Status:</strong> {customer.online ? 'Online' : 'Offline'}</p>
+          <p><strong>Customer Since:</strong> {customer.customerSince || 'N/A'}</p>
+        </div>
+      ) : (
+        <p className="text-gray-500">No customer information available.</p>
+      )}
     </div>
   );
 }

@@ -12,6 +12,7 @@ import AIAgent from './pages/AIAgent';
 import Settings from './pages/Settings';
 import Login from './pages/Login';
 import GmailCallback from './pages/GmailCallback';
+import MessengerCallback from './pages/MessengerCallback';
 
 const ProtectedRoute = ({ children }) => {
   const { session, persistentToken, loading } = useAuth();
@@ -62,9 +63,8 @@ const AppRoutes = () => {
         <Route path="settings" element={
           <ProtectedRoute><Settings /></ProtectedRoute>
         } />
-        <Route path="settings/callback/gmail" element={
-          <GmailCallback />
-        } />
+        <Route path="settings/callback/gmail" element={<GmailCallback />} />
+        <Route path="settings/callback/messenger" element={<MessengerCallback />} />
       </Route>
     </Routes>
   );

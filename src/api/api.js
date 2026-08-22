@@ -172,6 +172,13 @@ export const getConversation = async (id) => {
   return authFetch(`/api/conversations/${id}`);
 };
 
+export const updateConversationAi = async (id, aiEnabled) => {
+  return authFetch(`/api/conversations/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ ai_enabled: aiEnabled }),
+  });
+};
+
 export const getCustomers = async () => {
   return authFetch('/api/customers');
 };
@@ -286,4 +293,29 @@ export const updateAiConfig = async (config) => {
     method: 'PATCH',
     body: JSON.stringify(config),
   });
+};
+
+export const getMessengerStatus = async () => {
+  return authFetch('/api/channels/messenger/status');
+};
+
+export const connectMessenger = async () => {
+  return authFetch('/api/channels/messenger/connect', { method: 'POST' });
+};
+
+export const disconnectMessenger = async () => {
+  return authFetch('/api/channels/messenger/disconnect', { method: 'POST' });
+};
+
+export const sendMessengerMessage = async (body) => {
+  return authFetch('/api/channels/messenger/send', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+};
+
+export const getMessengerMessages = async (opts = {}) => {
+  const limit = opts.limit ?? 20;
+  const params = new URLSearchParams({ limit: String(limit) });
+  return authFetch(`/api/channels/messenger/messages?${params.toString()}`);
 };

@@ -2,13 +2,13 @@ import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   HomeIcon, BookIcon, UsersIcon, MessageSquareIcon,
-  SettingsIcon, SparkIcon, LogoutIcon, GlobeIcon,
+  SettingsIcon, SparkIcon, LogoutIcon, GlobeIcon, MessageCircleIcon,
 } from './Icons';
 import { useAuth } from '../contexts/AuthContext';
 
 const navigation = [
   { name: 'Dashboard', to: '/', icon: HomeIcon },
-  { name: 'Inbox', to: '/inbox', icon: MessageSquareIcon },
+  { name: 'Inbox', to: '/inbox', icon: MessageCircleIcon },
   { name: 'Customers', to: '/customers', icon: UsersIcon },
   { name: 'Knowledge Base', to: '/knowledge-base', icon: BookIcon },
   { name: 'Channels', to: '/channels', icon: GlobeIcon },
@@ -78,4 +78,3 @@ const Sidebar = ({ open, onClose }) => {
 };
 
 export default Sidebar;
-

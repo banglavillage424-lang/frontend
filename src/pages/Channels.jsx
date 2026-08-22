@@ -1,20 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { connectGmail, getGmailStatus, disconnectGmail, syncGmail } from '../api/api';
-import { MailIcon, GlobeIcon, SmsIcon } from '../components/Icons';
+import { connectMessenger, getMessengerStatus, disconnectMessenger } from '../api/api';
+import { MailIcon, GlobeIcon, SmsIcon, MessageCircleIcon } from '../components/Icons';
 
 const Channels = () => {
-  const [emailStatus, setEmailStatus] = useState(null);
+  const [messengerStatus, setMessengerStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState(false);
-  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState(null);
 
   const fetchStatus = async () => {
     try {
       setLoading(true);
       setError(null);
-      const status = await getGmailStatus();
-      setEmailStatus(status);
+      const status = await getMessengerStatus();
+      setMessengerStatus(status);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -30,11 +29,11 @@ const Channels = () => {
     try {
       setConnecting(true);
       setError(null);
-      const result = await connectGmail();
+      const result = await connectMessenger();
       if (result.authUrl) {
         window.location.href = result.authUrl;
       } else {
-        setError(result.message || result.error || 'Failed to connect Gmail');
+        setError(result.message || result.error || 'Failed to connect Messenger');
         setConnecting(false);
       }
     } catch (e) {
@@ -46,56 +45,43 @@ const Channels = () => {
   const handleDisconnect = async () => {
     try {
       setError(null);
-      await disconnectGmail();
+      await disconnectMessenger();
       await fetchStatus();
     } catch (e) {
       setError(e.message);
     }
   };
 
-  const handleSync = async () => {
-    try {
-      setSyncing(true);
-      setError(null);
-      await syncGmail();
-      await fetchStatus();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setSyncing(false);
-    }
-  };
-
-  const renderEmailCard = () => {
+  const renderMessengerCard = () => {
     if (loading) {
       return (
         <div className="channel-card">
           <div className="channel-header">
-            <div className="channel-icon"><MailIcon width={24} height={24} /></div>
+            <div className="channel-icon"><MessageCircleIcon width={24} height={24} /></div>
             <div>
-              <h3 className="channel-title">Email</h3>
-              <p className="channel-subtitle">Gmail</p>
+              <h3 className="channel-title">Messenger</h3>
+              <p className="channel-subtitle">Facebook Messenger</p>
             </div>
           </div>
-          <p className="channel-description">Connect Gmail to receive and send customer support emails.</p>
+          <p className="channel-description">Connect Facebook Messenger to receive and send customer messages.</p>
           <div className="channel-status">Loading...</div>
         </div>
       );
     }
 
-    const isConnected = emailStatus?.connected;
-    const accountIdentifier = emailStatus?.account?.accountIdentifier;
+    const isConnected = messengerStatus?.connected;
+    const accountIdentifier = messengerStatus?.account?.accountIdentifier;
 
     return (
       <div className="channel-card">
         <div className="channel-header">
-          <div className="channel-icon"><MailIcon width={24} height={24} /></div>
+          <div className="channel-icon"><MessageCircleIcon width={24} height={24} /></div>
           <div>
-            <h3 className="channel-title">Email</h3>
-            <p className="channel-subtitle">Gmail</p>
+            <h3 className="channel-title">Messenger</h3>
+            <p className="channel-subtitle">Facebook Messenger</p>
           </div>
         </div>
-        <p className="channel-description">Connect Gmail to receive and send customer support emails.</p>
+        <p className="channel-description">Connect Facebook Messenger to receive and send customer messages.</p>
         <div className="channel-footer">
           <div className="channel-status">
             {isConnected ? (
@@ -109,14 +95,9 @@ const Channels = () => {
             {connecting ? (
               <button className="btn btn-primary" disabled>Connecting...</button>
             ) : isConnected ? (
-              <>
-                <button className="btn btn-primary" onClick={handleSync} disabled={syncing}>
-                  {syncing ? 'Syncing...' : 'Sync'}
-                </button>
-                <button className="btn btn-danger" onClick={handleDisconnect}>Disconnect</button>
-              </>
+              <button className="btn btn-danger" onClick={handleDisconnect}>Disconnect</button>
             ) : (
-              <button className="btn btn-primary" onClick={handleConnect}>Connect Email</button>
+              <button className="btn btn-primary" onClick={handleConnect}>Connect Messenger</button>
             )}
           </div>
         </div>
@@ -125,7 +106,7 @@ const Channels = () => {
   };
 
   const futureChannels = [
-    { name: 'Messenger', description: 'Connect your messaging channel.', Icon: GlobeIcon },
+    { name: 'Email', description: 'Connect Gmail for customer support.', Icon: MailIcon },
     { name: 'WhatsApp', description: 'Connect WhatsApp for customer support.', Icon: SmsIcon },
     { name: 'Instagram', description: 'Connect Instagram DMs.', Icon: GlobeIcon },
     { name: 'Website Chat', description: 'Embed chat on your website.', Icon: GlobeIcon },
@@ -139,7 +120,7 @@ const Channels = () => {
       </div>
 
       <div className="channel-grid">
-        {renderEmailCard()}
+        {renderMessengerCard()}
         {futureChannels.map((channel) => (
           <div key={channel.name} className="channel-card">
             <div className="channel-header">
