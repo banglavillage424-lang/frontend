@@ -63,7 +63,7 @@ const AppRoutes = () => {
           <ProtectedRoute><Settings /></ProtectedRoute>
         } />
         <Route path="settings/callback/gmail" element={
-          <ProtectedRoute><GmailCallback /></ProtectedRoute>
+          <GmailCallback />
         } />
       </Route>
     </Routes>

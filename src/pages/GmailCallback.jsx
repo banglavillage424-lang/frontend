@@ -28,7 +28,7 @@ const GmailCallback = () => {
         setPersistentToken(persistentToken);
       }
       setTimeout(() => {
-        navigate('/settings');
+        navigate('/settings', { replace: true });
       }, 1500);
     } else {
       setError('Invalid callback URL. Missing confirmation.');
