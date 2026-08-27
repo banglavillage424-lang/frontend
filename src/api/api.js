@@ -77,50 +77,16 @@ async function authFetch(path, options = {}, retryCount = 0) {
     const cachedSession = getSessionCache();
     if (cachedSession?.access_token) {
       try {
-        const { error: userError } = await supabase.auth.getUser();
-        if (userError) {
+        const { data: { user: validatedUser }, error: userError } = await supabase.auth.getUser();
+        if (userError || !validatedUser) {
           await supabase.auth.signOut();
           window.location.href = '/login';
           throw new Error(result.error || 'Session expired. Please sign in again.');
         }
-
-        const { data: { session: freshSession } } = await supabase.auth.getSession();
-        if (!freshSession?.access_token) {
-          await supabase.auth.signOut();
-          window.location.href = '/login';
-          throw new Error('Session expired. Please sign in again.');
-        }
-
-        const freshHeaders = {
-          'Content-Type': 'application/json',
-          ...(options.headers || {}),
-          Authorization: `Bearer ${freshSession.access_token}`,
-        };
-        const freshPersistentToken = await getPersistentToken();
-        if (freshPersistentToken) {
-          freshHeaders['X-Persistent-Token'] = freshPersistentToken;
-        }
-
-        const freshRes = await withTimeout(
-          fetch(`${API_BASE}${path}`, {
-            ...options,
-            headers: freshHeaders,
-          }),
-          REQUEST_TIMEOUT_MS
-        );
-
-        const freshContentType = freshRes.headers.get('content-type') || '';
-        const freshResult = freshContentType.includes('application/json') ? await freshRes.json() : {};
-
-        if (!freshRes.ok || freshResult.success === false) {
-          throw new Error(freshResult.error || freshResult.message || `Request failed with status ${freshRes.status}`);
-        }
-
-        return freshResult.data !== undefined ? freshResult.data : freshResult;
-      } catch (refreshError) {
+      } catch {
         await supabase.auth.signOut();
         window.location.href = '/login';
-        throw new Error('Session expired. Please sign in again.');
+        throw new Error(result.error || 'Session expired. Please sign in again.');
       }
     } else {
       await supabase.auth.signOut();
