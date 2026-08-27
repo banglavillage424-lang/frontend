@@ -74,6 +74,9 @@ export const ClockIcon = (p) => (
 export const CheckCircleIcon = (p) => (
   <S {...p}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></S>
 );
+export const XCircleIcon = (p) => (
+  <S {...p}><circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" /></S>
+);
 export const MessageCircleIcon = (p) => (
   <S {...p}><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.2 0-2.4-.2-3.5-.6L3 21l1.6-5.9a8.5 8.5 0 1 1 16.4-3.6z" /></S>
 );
