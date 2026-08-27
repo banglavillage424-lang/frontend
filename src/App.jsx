@@ -13,6 +13,9 @@ import Settings from './pages/Settings';
 import Login from './pages/Login';
 import GmailCallback from './pages/GmailCallback';
 import MessengerCallback from './pages/MessengerCallback';
+import BotConfig from './pages/BotConfig';
+import BotDashboard from './pages/BotDashboard';
+import AiApprovalQueue from './pages/AiApprovalQueue';
 
 const ProtectedRoute = ({ children }) => {
   const { session, persistentToken, loading } = useAuth();
@@ -59,6 +62,15 @@ const AppRoutes = () => {
         } />
         <Route path="ai" element={
           <ProtectedRoute><AIAgent /></ProtectedRoute>
+        } />
+        <Route path="bot-config" element={
+          <ProtectedRoute><BotConfig /></ProtectedRoute>
+        } />
+        <Route path="bot-dashboard" element={
+          <ProtectedRoute><BotDashboard /></ProtectedRoute>
+        } />
+        <Route path="ai-approval-queue" element={
+          <ProtectedRoute><AiApprovalQueue /></ProtectedRoute>
         } />
         <Route path="settings" element={
           <ProtectedRoute><Settings /></ProtectedRoute>

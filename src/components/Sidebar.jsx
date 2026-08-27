@@ -2,7 +2,7 @@ import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   HomeIcon, BookIcon, UsersIcon, MessageSquareIcon,
-  SettingsIcon, SparkIcon, LogoutIcon, GlobeIcon, MessageCircleIcon,
+  SettingsIcon, SparkIcon, LogoutIcon, GlobeIcon, MessageCircleIcon, BotIcon, CheckCircleIcon,
 } from './Icons';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -12,6 +12,9 @@ const navigation = [
   { name: 'Customers', to: '/customers', icon: UsersIcon },
   { name: 'Knowledge Base', to: '/knowledge-base', icon: BookIcon },
   { name: 'Channels', to: '/channels', icon: GlobeIcon },
+  { name: 'Bot Dashboard', to: '/bot-dashboard', icon: BotIcon },
+  { name: 'Bot Config', to: '/bot-config', icon: BotIcon },
+  { name: 'AI Approval Queue', to: '/ai-approval-queue', icon: CheckCircleIcon },
   { name: 'Settings', to: '/settings', icon: SettingsIcon },
 ];
 

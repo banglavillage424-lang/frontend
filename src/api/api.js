@@ -218,6 +218,17 @@ export const updateAgentSettings = async (settings) => {
   });
 };
 
+export const getBotConfig = async () => {
+  return authFetch('/api/bot-config');
+};
+
+export const updateBotConfig = async (config) => {
+  return authFetch('/api/bot-config', {
+    method: 'PATCH',
+    body: JSON.stringify(config),
+  });
+};
+
 export const connectGmail = async () => {
   return authFetch('/api/channels/email/connect', { method: 'POST' });
 };
@@ -318,4 +329,28 @@ export const getMessengerMessages = async (opts = {}) => {
   const limit = opts.limit ?? 20;
   const params = new URLSearchParams({ limit: String(limit) });
   return authFetch(`/api/channels/messenger/messages?${params.toString()}`);
+};
+
+export const getPendingAiReplies = async () => {
+  return authFetch('/api/ai-replies?status=pending_approval');
+};
+
+export const getFailedAiReplies = async () => {
+  return authFetch('/api/ai-replies?status=failed');
+};
+
+export const approveAiReply = async (id) => {
+  return authFetch(`/api/ai-replies/${id}/approve`, { method: 'POST' });
+};
+
+export const approveAndSendAiReply = async (id) => {
+  return authFetch(`/api/ai-replies/${id}/approve-and-send`, { method: 'POST' });
+};
+
+export const rejectAiReply = async (id) => {
+  return authFetch(`/api/ai-replies/${id}/reject`, { method: 'POST' });
+};
+
+export const retryAiReplySend = async (id) => {
+  return authFetch(`/api/ai-replies/${id}/retry-send`, { method: 'POST' });
 };

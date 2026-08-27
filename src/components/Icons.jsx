@@ -80,3 +80,9 @@ export const MessageCircleIcon = (p) => (
 export const LogoutIcon = (p) => (
   <S {...p}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></S>
 );
+export const BotIcon = (p) => (
+  <S {...p}><rect x="3" y="11" width="18" height="10" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /><circle cx="12" cy="16" r="1" /></S>
+);
+export const RefreshIcon = (p) => (
+  <S {...p}><polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></S>
+);
