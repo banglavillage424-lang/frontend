@@ -39,8 +39,6 @@ export const AuthProvider = ({ children }) => {
   const [retryCount, setRetryCount] = useState(0);
   const [business, setBusiness] = useState(null);
 
-  // Track whether onAuthStateChange has already supplied a definitive session
-  // so init() does not overwrite it with a stale getSession() result.
   const hasAuthResult = useRef(false);
 
   useEffect(() => {
@@ -68,10 +66,18 @@ export const AuthProvider = ({ children }) => {
         ]);
 
         if (mounted && !hasAuthResult.current) {
-          console.log('[Auth] Initial getSession result:', data.session ? 'FOUND' : 'NOT FOUND');
-          sessionRef.value = data.session ?? null;
-          setSession(data.session);
+          console.log('[Auth] INITIAL_SESSION:', data.session ? 'FOUND' : 'NOT FOUND');
+          if (data.session) {
+            sessionRef.value = data.session;
+            setSession(data.session);
+          }
           setAuthError(null);
+          console.log(
+            '[Auth] session/user state after init:',
+            data.session
+              ? { hasSession: true, email: data.session.user?.email }
+              : { hasSession: false, user: null }
+          );
         } else if (mounted && hasAuthResult.current) {
           console.log('[Auth] Skipping init session update because onAuthStateChange already provided a result');
         }
@@ -95,9 +101,22 @@ export const AuthProvider = ({ children }) => {
         if (mounted) {
           hasAuthResult.current = true;
           sessionRef.value = session ?? null;
-          setSession(session);
+          setSession(session ?? null);
           setAuthError(null);
-          console.log('[Auth] State changed:', event, session ? 'FOUND' : 'NOT FOUND');
+          console.log(
+            '[Auth]',
+            event === 'SIGNED_IN' ? '[Auth] LOGIN success'
+              : event === 'SIGNED_OUT' ? '[Auth] SIGNED_OUT'
+              : event === 'TOKEN_REFRESHED' ? '[Auth] TOKEN_REFRESHED'
+              : `[Auth] ${event}`,
+            session ? 'FOUND' : 'NOT FOUND'
+          );
+          console.log(
+            '[Auth] session/user state:',
+            session
+              ? { hasSession: true, email: session.user?.email }
+              : { hasSession: false, user: null }
+          );
 
           if (event === 'SIGNED_IN' && session?.access_token) {
             if (API_BASE) {
@@ -229,12 +248,12 @@ export const AuthProvider = ({ children }) => {
 
   const loginWithGoogle = async () => {
     if (!supabase) throw new Error('Supabase not configured');
-    
+
     const isProduction = window.location.hostname === 'frontend.banglavillage424.workers.dev';
     const redirectTo = isProduction
       ? 'https://frontend.banglavillage424.workers.dev/login'
       : `${window.location.origin}/login`;
-    
+
     console.log('[Auth] Initiating Google OAuth with redirectTo:', redirectTo);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
@@ -293,4 +312,3 @@ export const useAuth = () => {
   if (!context) throw new Error('useAuth must be used within AuthProvider');
   return context;
 };
-

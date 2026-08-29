@@ -38,8 +38,6 @@ async function authFetch(path, options = {}, retryCount = 0) {
     throw new Error('Supabase client is not configured');
   }
 
-  // Read the current session from the cache maintained by AuthProvider
-  // instead of calling supabase.auth.getSession() on every request.
   const session = getSessionCache();
 
   const headers = {
@@ -76,6 +74,7 @@ async function authFetch(path, options = {}, retryCount = 0) {
   const result = contentType.includes('application/json') ? await res.json() : {};
 
   if (res.status === 401 && retryCount === 0) {
+    console.log(`[Auth] 401 on ${path}, attempting refresh...`);
     const isRefreshOwner = !refreshPromise;
     if (!refreshPromise) {
       refreshPromise = (async () => {
@@ -83,8 +82,13 @@ async function authFetch(path, options = {}, retryCount = 0) {
           const { data: refreshData } = await supabase.auth.refreshSession();
           if (refreshData.session) {
             setSessionCache(refreshData.session);
+            console.log('[Auth] refresh succeeded');
             return refreshData.session;
           }
+          console.log('[Auth] refresh returned no session');
+          return null;
+        } catch (err) {
+          console.error('[Auth] refresh failed:', err);
           return null;
         } finally {
           refreshPromise = null;
@@ -101,8 +105,8 @@ async function authFetch(path, options = {}, retryCount = 0) {
       // Ignore refresh errors and fall through to sign out
     }
 
+    console.log('[Auth] redirecting to login - reason: session expired after failed refresh');
     await supabase.auth.signOut();
-    window.location.href = '/login';
     throw new Error(result.error || 'Session expired. Please sign in again.');
   }
 
@@ -116,8 +120,6 @@ async function authFetch(path, options = {}, retryCount = 0) {
   }
 
   if (!res.ok || result.success === false) {
-    // Surface safe, friendly errors based on status while preserving the
-    // server's diagnostic message (never stack traces / secrets).
     const serverMsg = result.error || result.message;
     const detail = [serverMsg, result.requestId && `(ref: ${result.requestId})`]
       .filter(Boolean)
@@ -301,7 +303,6 @@ export const sendMessengerMessage = async (body) => {
     body: JSON.stringify(body),
   });
 };
-
 export const getMessengerMessages = async (opts = {}) => {
   const limit = opts.limit ?? 20;
   const params = new URLSearchParams({ limit: String(limit) });
@@ -330,5 +331,5 @@ export const rejectAiReply = async (id) => {
 
 export const retryAiReplySend = async (id) => {
   return authFetch(`/api/ai-replies/${id}/retry-send`, { method: 'POST' });
-};
 
+};
