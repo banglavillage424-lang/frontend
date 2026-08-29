@@ -1,9 +1,11 @@
 import { API_BASE } from '../config';
-import { supabase, getSessionCache } from '../contexts/AuthContext';
+import { supabase, getSessionCache, setSessionCache } from '../contexts/AuthContext';
 
 const REQUEST_TIMEOUT_MS = 30000;
 const MAX_RETRIES = 2;
 const RETRY_DELAY_MS = 1000;
+
+let refreshPromise = null;
 
 async function getPersistentToken() {
   try {
@@ -74,25 +76,34 @@ async function authFetch(path, options = {}, retryCount = 0) {
   const result = contentType.includes('application/json') ? await res.json() : {};
 
   if (res.status === 401 && retryCount === 0) {
-    const cachedSession = getSessionCache();
-    if (cachedSession?.access_token) {
-      try {
-        const { data: { user: validatedUser }, error: userError } = await supabase.auth.getUser();
-        if (userError || !validatedUser) {
-          await supabase.auth.signOut();
-          window.location.href = '/login';
-          throw new Error(result.error || 'Session expired. Please sign in again.');
+    const isRefreshOwner = !refreshPromise;
+    if (!refreshPromise) {
+      refreshPromise = (async () => {
+        try {
+          const { data: refreshData } = await supabase.auth.refreshSession();
+          if (refreshData.session) {
+            setSessionCache(refreshData.session);
+            return refreshData.session;
+          }
+          return null;
+        } finally {
+          refreshPromise = null;
         }
-      } catch {
-        await supabase.auth.signOut();
-        window.location.href = '/login';
-        throw new Error(result.error || 'Session expired. Please sign in again.');
-      }
-    } else {
-      await supabase.auth.signOut();
-      window.location.href = '/login';
-      throw new Error(result.error || 'Unauthorized');
+      })();
     }
+
+    try {
+      const refreshed = await refreshPromise;
+      if (refreshed) {
+        return authFetch(path, options, retryCount + 1);
+      }
+    } catch {
+      // Ignore refresh errors and fall through to sign out
+    }
+
+    await supabase.auth.signOut();
+    window.location.href = '/login';
+    throw new Error(result.error || 'Session expired. Please sign in again.');
   }
 
   if (res.status === 502 || res.status === 503) {
@@ -320,3 +331,4 @@ export const rejectAiReply = async (id) => {
 export const retryAiReplySend = async (id) => {
   return authFetch(`/api/ai-replies/${id}/retry-send`, { method: 'POST' });
 };
+

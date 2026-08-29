@@ -21,6 +21,9 @@ const PERSISTENT_TOKEN_KEY = 'support_persistent_token';
 
 let sessionRef = { value: null };
 export const getSessionCache = () => sessionRef.value;
+export const setSessionCache = (session) => {
+  sessionRef.value = session;
+};
 
 export const AuthProvider = ({ children }) => {
   const [session, setSession] = useState(null);
@@ -127,6 +130,9 @@ export const AuthProvider = ({ children }) => {
               console.log('[Auth] API_BASE is empty, skipping backend session creation');
             }
             fetchBusiness(session.access_token);
+          }
+          if (event === 'TOKEN_REFRESHED' && session?.access_token) {
+            console.log('[Auth] Token refreshed, session cache updated');
           }
           if (event === 'SIGNED_OUT') {
             console.log('[Auth] User signed out');
@@ -287,3 +293,4 @@ export const useAuth = () => {
   if (!context) throw new Error('useAuth must be used within AuthProvider');
   return context;
 };
+
