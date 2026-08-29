@@ -105,8 +105,7 @@ async function authFetch(path, options = {}, retryCount = 0) {
       // Ignore refresh errors and fall through to sign out
     }
 
-    console.log('[Auth] redirecting to login - reason: session expired after failed refresh');
-    await supabase.auth.signOut();
+    console.log('[Auth] refresh failed, throwing 401 without sign-out');
     throw new Error(result.error || 'Session expired. Please sign in again.');
   }
 
