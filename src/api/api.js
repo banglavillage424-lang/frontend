@@ -40,6 +40,14 @@ async function authFetch(path, options = {}, retryCount = 0) {
 
   const session = getSessionCache();
 
+  console.log('[Auth] authFetch debug:', JSON.stringify({
+    path,
+    tokenPresent: !!session?.access_token,
+    tokenLength: session?.access_token?.length || 0,
+    tokenPrefix: session?.access_token ? session?.access_token.substring(0, 8) : null,
+    persistentTokenPresent: !!persistentToken,
+  }));
+
   const headers = {
     'Content-Type': 'application/json',
     ...(options.headers || {}),
