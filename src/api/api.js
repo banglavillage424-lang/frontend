@@ -37,8 +37,8 @@ async function authFetch(path, options = {}, retryCount = 0) {
   if (!supabase) {
     throw new Error('Supabase client is not configured');
   }
-
   const session = getSessionCache();
+  const persistentToken = await getPersistentToken();
 
   console.log('[Auth] authFetch debug:', JSON.stringify({
     path,
@@ -57,7 +57,6 @@ async function authFetch(path, options = {}, retryCount = 0) {
     headers['Authorization'] = `Bearer ${session.access_token}`;
   }
 
-  const persistentToken = await getPersistentToken();
   if (persistentToken) {
     headers['X-Persistent-Token'] = persistentToken;
   }
