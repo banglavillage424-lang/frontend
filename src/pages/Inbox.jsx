@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Routes, Route, Link, useNavigate, useParams, Navigate } from 'react-router-dom';
-import { getConversations, getConversation, getMessages, sendMessengerMessage, processAiMessage, updateConversationAi } from '../api/api';
+import { getConversations, getConversation, getMessages, sendMessengerMessage, sendChannelMessage, replyToEmail, processAiMessage, updateConversationAi } from '../api/api';
 import { Search, Paperclip, Send, Mail, Loader2, RefreshCw, Check, X, Edit3, Wand2 } from 'lucide-react';
 
 function Inbox() {
@@ -113,6 +113,23 @@ function ConversationPage() {
   const [savingAi, setSavingAi] = useState(false);
   const messagesEndRef = useRef(null);
 
+  const sendChannelMessageSafe = async (channel, conversationId, text) => {
+    const normalizedChannel = String(channel || "").trim().toLowerCase();
+    if (normalizedChannel === 'email') {
+      const customerEmail = conversation?.customer?.email || conversation?.customer?.external_customer_id || '';
+      return sendChannelMessage('email', {
+        to: customerEmail,
+        subject: 'Re: Support Request',
+        text,
+        conversationId,
+      });
+    }
+    if (normalizedChannel === 'messenger') {
+      return sendMessengerMessage({ conversationId, text });
+    }
+    return sendChannelMessage(normalizedChannel, { conversationId, text });
+  };
+
   useEffect(() => {
     if (conversation?.aiEnabled !== undefined) {
       setAiEnabled(conversation.aiEnabled);
@@ -162,7 +179,14 @@ function ConversationPage() {
   const refreshMessages = useCallback(async () => {
     try {
       const msgs = await getMessages(conversationId);
-      setMessages(msgs || []);
+      // Deduplicate messages by ID to prevent duplicates
+      const seen = new Set();
+      const deduped = (msgs || []).filter(msg => {
+        if (seen.has(msg.id)) return false;
+        seen.add(msg.id);
+        return true;
+      });
+      setMessages(deduped);
       setPendingTempIds(new Set());
     } catch (e) {
       console.error('Failed to refresh messages:', e);
@@ -237,10 +261,8 @@ function ConversationPage() {
     setAiError(null);
 
     try {
-      const result = await sendMessengerMessage({
-        conversationId: conversation.id,
-        text: textToSend,
-      });
+      const channel = conversation?.channel || 'messenger';
+      const result = await sendChannelMessageSafe(channel, conversation.id, textToSend);
 
       if (!result.success) {
         setError(result.message || "Failed to send approved message.");
@@ -280,10 +302,8 @@ function ConversationPage() {
     setNewMessage("");
 
     try {
-      const result = await sendMessengerMessage({
-        conversationId: conversation.id,
-        text: messageText,
-      });
+      const channel = conversation?.channel || 'messenger';
+      const result = await sendChannelMessageSafe(channel, conversation.id, messageText);
 
       if (!result.success) {
         setError(result.message || "Failed to send message.");
@@ -296,6 +316,13 @@ function ConversationPage() {
         return;
       }
 
+      // Remove optimistic message before refreshing to prevent duplicates
+      setMessages(prev => prev.filter(m => m.id !== tempId));
+      setPendingTempIds(prev => {
+        const next = new Set(prev);
+        next.delete(tempId);
+        return next;
+      });
       await refreshMessages();
     } catch (e) {
       setError(e.message || "Failed to send message. Please try again.");
@@ -320,6 +347,14 @@ function ConversationPage() {
           <p className="text-sm text-gray-500">{conversation.customer?.external_customer_id || conversation.customer?.email || 'Messenger Customer'}</p>
         </div>
         <div className="flex items-center gap-3">
+          {(() => {
+            const ch = String(conversation?.channel || "").trim().toLowerCase();
+            return (
+              <span className={`text-xs px-2 py-1 rounded-full ${ch === 'email' ? 'bg-blue-100 text-blue-700' : ch === 'messenger' ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-500'}`}>
+                {ch === 'email' ? '📧 Email' : ch === 'messenger' ? '💬 Messenger' : ch || 'Unknown'}
+              </span>
+            );
+          })()}
           <span className={`text-xs px-2 py-1 rounded-full ${aiEnabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
             AI Auto Reply: {aiEnabled ? 'ON' : 'OFF'}
           </span>
