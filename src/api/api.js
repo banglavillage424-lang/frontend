@@ -298,14 +298,11 @@ export const getDocument = async (documentId) => {
   return authFetch(`/api/files/documents/${documentId}`);
 };
 
-export const downloadDocument = async (documentId, fileName) => {
+export const getDocumentContentStream = async (documentId) => {
   const session = getSessionCache();
   const persistentToken = await getPersistentToken();
 
-  const headers = {
-    'Content-Type': 'application/json',
-  };
-
+  const headers = {};
   if (session?.access_token) {
     headers['Authorization'] = `Bearer ${session.access_token}`;
   }
@@ -313,71 +310,57 @@ export const downloadDocument = async (documentId, fileName) => {
     headers['X-Persistent-Token'] = persistentToken;
   }
 
-  const res = await fetch(`${API_BASE}/api/files/documents/${documentId}`, {
+  console.log('[API] Document content request:', {
+    documentId,
+    endpoint: `${API_BASE}/api/files/documents/${documentId}/content`,
+  });
+
+  const res = await fetch(`${API_BASE}/api/files/documents/${documentId}/content`, {
     method: 'GET',
     headers,
   });
 
+  const responseContentType = res.headers.get('content-type');
+  const responseContentLength = res.headers.get('content-length');
+  console.log('[API] Document content response:', {
+    status: res.status,
+    contentType: responseContentType,
+    contentLength: responseContentLength,
+  });
+
   if (!res.ok) {
-    throw new Error(`Download failed with status ${res.status}`);
+    const errorText = await res.text();
+    throw new Error(`Failed to load document: ${res.status} ${errorText}`);
   }
 
-  const data = await res.json();
-  if (!data?.data?.downloadUrl) {
-    throw new Error('Download URL not available');
-  }
+  const blob = await res.blob();
+  console.log('[API] Document blob:', { type: blob.type, size: blob.size });
 
-  const fileRes = await fetch(data.data.downloadUrl);
-  if (!fileRes.ok) {
-    throw new Error(`File download failed with status ${fileRes.status}`);
-  }
+  return blob;
+};
 
-  const blob = await fileRes.blob();
+export const downloadDocument = async (documentId, fileName) => {
+  console.log('[API] Download request:', { documentId, fileName });
+
+  const blob = await getDocumentContentStream(documentId);
+
   const url = window.URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = fileName || data.data.file_name || 'document';
+  a.download = fileName || 'document';
   document.body.appendChild(a);
   a.click();
   window.URL.revokeObjectURL(url);
   document.body.removeChild(a);
+
+  console.log('[API] Download complete:', { fileName, size: blob.size });
 };
 
-export const getDocumentContent = async (documentId) => {
-  const session = getSessionCache();
-  const persistentToken = await getPersistentToken();
-
-  const headers = {
-    'Content-Type': 'application/json',
-  };
-
-  if (session?.access_token) {
-    headers['Authorization'] = `Bearer ${session.access_token}`;
-  }
-  if (persistentToken) {
-    headers['X-Persistent-Token'] = persistentToken;
-  }
-
-  const res = await fetch(`${API_BASE}/api/files/documents/${documentId}`, {
-    method: 'GET',
-    headers,
+export const updateDocumentContent = async (documentId, content) => {
+  return authFetch(`/api/files/documents/${documentId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ content }),
   });
-
-  if (!res.ok) {
-    throw new Error(`Failed to get document with status ${res.status}`);
-  }
-
-  const data = await res.json();
-  if (!data?.data?.downloadUrl) {
-    throw new Error('Download URL not available');
-  }
-
-  const fileRes = await fetch(data.data.downloadUrl);
-  if (!fileRes.ok) {
-    throw new Error(`File download failed with status ${fileRes.status}`);
-  }
-
-  return await fileRes.text();
 };
 
 export const deleteDocument = async (documentId) => {
