@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useContext } from 'react';
 import { FiX, FiDownload, FiSave, FiEye, FiEdit3, FiChevronLeft, FiChevronRight, FiZoomIn, FiZoomOut } from 'react-icons/fi';
 import { Document, Page, pdfjs } from 'react-pdf';
 import mammoth from 'mammoth';
+import { useAuth } from '../contexts/AuthContext';
+import { getDocumentContentStream } from '../api/api';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -9,6 +11,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 ).toString();
 
 const DocumentViewer = ({ doc, onClose, onSave }) => {
+  const { session, loading: authLoading } = useAuth();
   const [content, setContent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -24,13 +27,15 @@ const DocumentViewer = ({ doc, onClose, onSave }) => {
   const blobUrlRef = useRef(null);
 
   useEffect(() => {
-    loadContent();
+    if (!authLoading && session?.access_token) {
+      loadContent();
+    }
     return () => {
       if (blobUrlRef.current) {
         URL.revokeObjectURL(blobUrlRef.current);
       }
     };
-  }, [doc.id]);
+  }, [doc.id, authLoading, session?.access_token]);
 
   const loadContent = async () => {
     setLoading(true);
@@ -39,53 +44,18 @@ const DocumentViewer = ({ doc, onClose, onSave }) => {
     setSaveError(null);
 
     try {
-      const response = await fetchDocumentContent(doc.id);
+      console.log('[DocumentViewer] Auth state', {
+        hasSession: Boolean(session),
+        hasAccessToken: Boolean(session?.access_token),
+        authLoading,
+      });
+
+      const response = await getDocumentContentStream(doc.id);
       setContent(response);
     } catch (e) {
       setError(e.message || 'Failed to load document');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const fetchDocumentContent = async (documentId) => {
-    const session = getSessionCache();
-    const persistentToken = await getPersistentToken();
-
-    const headers = {};
-    if (session?.access_token) {
-      headers['Authorization'] = `Bearer ${session.access_token}`;
-    }
-    if (persistentToken) {
-      headers['X-Persistent-Token'] = persistentToken;
-    }
-
-    const res = await fetch(`/api/files/documents/${documentId}/content`, {
-      method: 'GET',
-      headers,
-    });
-
-    if (!res.ok) {
-      throw new Error(`Failed to load document: ${res.status}`);
-    }
-
-    return await res.blob();
-  };
-
-  const getSessionCache = () => {
-    try {
-      const cached = sessionStorage.getItem('supabase_session');
-      return cached ? JSON.parse(cached) : null;
-    } catch {
-      return null;
-    }
-  };
-
-  const getPersistentToken = async () => {
-    try {
-      return localStorage.getItem('support_persistent_token');
-    } catch {
-      return null;
     }
   };
 

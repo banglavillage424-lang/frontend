@@ -300,41 +300,41 @@ export const getDocument = async (documentId) => {
 
 export const getDocumentContentStream = async (documentId) => {
   const session = getSessionCache();
-  const persistentToken = await getPersistentToken();
 
-  const headers = {};
-  if (session?.access_token) {
-    headers['Authorization'] = `Bearer ${session.access_token}`;
-  }
-  if (persistentToken) {
-    headers['X-Persistent-Token'] = persistentToken;
-  }
-
-  console.log('[API] Document content request:', {
-    documentId,
-    endpoint: `${API_BASE}/api/files/documents/${documentId}/content`,
+  console.log('[API] document content auth', {
+    hasSession: Boolean(session),
+    hasAccessToken: Boolean(session?.access_token),
   });
+
+  if (!session?.access_token) {
+    throw new Error('No authenticated Supabase access token');
+  }
+
+  const token = session.access_token;
+
+  const headers = {
+    Authorization: `Bearer ${token}`,
+  };
 
   const res = await fetch(`${API_BASE}/api/files/documents/${documentId}/content`, {
     method: 'GET',
     headers,
   });
 
-  const responseContentType = res.headers.get('content-type');
-  const responseContentLength = res.headers.get('content-length');
-  console.log('[API] Document content response:', {
-    status: res.status,
-    contentType: responseContentType,
-    contentLength: responseContentLength,
-  });
-
   if (!res.ok) {
     const errorText = await res.text();
-    throw new Error(`Failed to load document: ${res.status} ${errorText}`);
+    console.error('[API] document content failed', {
+      status: res.status,
+      statusText: res.statusText,
+    });
+    throw new Error(
+      res.status === 401
+        ? 'Your authentication session has expired. Please sign in again.'
+        : `Document content request failed: ${res.status}`
+    );
   }
 
   const blob = await res.blob();
-  console.log('[API] Document blob:', { type: blob.type, size: blob.size });
 
   return blob;
 };
