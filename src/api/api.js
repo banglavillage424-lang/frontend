@@ -48,10 +48,14 @@ async function authFetch(path, options = {}, retryCount = 0) {
     persistentTokenPresent: !!persistentToken,
   }));
 
+  const isFormData = options.body instanceof FormData;
+
   const headers = {
-    'Content-Type': 'application/json',
     ...(options.headers || {}),
   };
+  if (!isFormData) {
+    headers['Content-Type'] = 'application/json';
+  }
 
   if (session?.access_token) {
     headers['Authorization'] = `Bearer ${session.access_token}`;
@@ -268,9 +272,6 @@ export const uploadAiDocument = async (file, description = '') => {
   return authFetch('/api/ai/documents', {
     method: 'POST',
     body: formData,
-    headers: {
-      'Content-Type': undefined,
-    },
   });
 };
 
@@ -286,9 +287,6 @@ export const uploadDocument = async (file) => {
   return authFetch('/api/files/documents', {
     method: 'POST',
     body: formData,
-    headers: {
-      'Content-Type': undefined,
-    },
   });
 };
 
