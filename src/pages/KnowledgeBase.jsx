@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { FiFileText, FiTrash2, FiUpload, FiLoader } from 'react-icons/fi';
-import { uploadDocument, getDocuments, deleteDocument } from '../api/api';
+import { FiFileText, FiTrash2, FiUpload, FiLoader, FiDownload } from 'react-icons/fi';
+import { uploadDocument, getDocuments, deleteDocument, downloadDocument, getDocument } from '../api/api';
 
 const KnowledgeBase = () => {
   const [documents, setDocuments] = useState([]);
@@ -14,7 +14,7 @@ const KnowledgeBase = () => {
     try {
       setLoading(true);
       const res = await getDocuments();
-      setDocuments(res.data || []);
+      setDocuments(res || []);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -54,6 +54,47 @@ const KnowledgeBase = () => {
       await loadDocuments();
     } catch (e) {
       setError(e.message || 'Failed to delete document.');
+    }
+  };
+
+  const handleDownloadDocument = async (documentId, fileName) => {
+    try {
+      await downloadDocument(documentId, fileName);
+    } catch (e) {
+      setError(e.message || 'Failed to download document.');
+    }
+  };
+
+  const handleOpenDocument = async (doc) => {
+    const previewableTypes = [
+      'application/pdf',
+      'text/plain',
+      'text/csv',
+      'text/markdown',
+      'application/json',
+      'image/png',
+      'image/jpeg',
+      'image/gif',
+      'image/webp',
+      'image/svg+xml',
+    ];
+
+    const isPreviewable = previewableTypes.includes(doc.file_type);
+
+    if (!isPreviewable) {
+      handleDownloadDocument(doc.id, doc.file_name);
+      return;
+    }
+
+    try {
+      const documentData = await getDocument(doc.id);
+      if (documentData?.downloadUrl) {
+        window.open(documentData.downloadUrl, '_blank');
+      } else {
+        setError('Unable to open document. Please try downloading instead.');
+      }
+    } catch (e) {
+      setError(e.message || 'Failed to open document.');
     }
   };
 
@@ -158,7 +199,13 @@ const KnowledgeBase = () => {
                     <div className="flex items-center">
                       <FiFileText className="h-5 w-5 text-gray-400 mr-3" />
                       <div>
-                        <p className="text-sm font-medium text-gray-900">{doc.file_name}</p>
+                        <button
+                          onClick={() => handleOpenDocument(doc)}
+                          className="text-sm font-medium text-indigo-600 hover:text-indigo-800 hover:underline text-left"
+                          title="Open document"
+                        >
+                          {doc.file_name}
+                        </button>
                       </div>
                     </div>
                   </td>
@@ -173,6 +220,13 @@ const KnowledgeBase = () => {
                     {new Date(doc.created_at).toLocaleDateString()}
                   </td>
                   <td className="px-6 py-4 text-right">
+                    <button
+                      onClick={() => handleDownloadDocument(doc.id, doc.file_name)}
+                      className="text-indigo-600 hover:text-indigo-800 p-1 mr-2"
+                      title="Download document"
+                    >
+                      <FiDownload className="h-4 w-4" />
+                    </button>
                     <button
                       onClick={() => handleDelete(doc.id)}
                       className="text-red-600 hover:text-red-800 p-1"
