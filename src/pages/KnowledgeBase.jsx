@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { FiFileText, FiPlus, FiTrash2, FiUpload, FiLoader } from 'react-icons/fi';
-import { getAiDocuments, uploadAiDocument, deleteAiDocument } from '../api/api';
+import { FiFileText, FiTrash2, FiUpload, FiLoader } from 'react-icons/fi';
+import { uploadDocument, getDocuments, deleteDocument } from '../api/api';
 
 const KnowledgeBase = () => {
   const [documents, setDocuments] = useState([]);
@@ -13,8 +13,8 @@ const KnowledgeBase = () => {
   const loadDocuments = async () => {
     try {
       setLoading(true);
-      const data = await getAiDocuments();
-      setDocuments(data || []);
+      const res = await getDocuments();
+      setDocuments(res.data || []);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -35,7 +35,7 @@ const KnowledgeBase = () => {
     setUploadSuccess(null);
 
     try {
-      await uploadAiDocument(file, '');
+      await uploadDocument(file);
       setUploadSuccess(`Document "${file.name}" uploaded successfully.`);
       await loadDocuments();
       e.target.value = '';
@@ -48,9 +48,9 @@ const KnowledgeBase = () => {
 
   const handleDelete = async (documentId) => {
     if (!confirm('Are you sure you want to delete this document?')) return;
-    
+
     try {
-      await deleteAiDocument(documentId);
+      await deleteDocument(documentId);
       await loadDocuments();
     } catch (e) {
       setError(e.message || 'Failed to delete document.');
@@ -65,11 +65,21 @@ const KnowledgeBase = () => {
     return `${kb.toFixed(1)} KB`;
   };
 
+  const getFileExtension = (mimeType) => {
+    const extensions = {
+      'application/pdf': 'PDF',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'DOCX',
+      'text/plain': 'TXT',
+    };
+    return extensions[mimeType] || mimeType;
+  };
+
   const getStatusColor = (status) => {
     switch (status) {
       case 'ready': return 'bg-green-100 text-green-700';
       case 'processing': return 'bg-yellow-100 text-yellow-700';
       case 'failed': return 'bg-red-100 text-red-700';
+      case 'uploaded': return 'bg-blue-100 text-blue-700';
       default: return 'bg-gray-100 text-gray-700';
     }
   };
@@ -92,7 +102,7 @@ const KnowledgeBase = () => {
           )}
           <input
             type="file"
-            accept=".pdf,.docx,.txt,.csv,.md,.json"
+            accept=".pdf,.docx,.txt"
             onChange={handleUpload}
             disabled={uploading}
             className="hidden"
@@ -100,7 +110,7 @@ const KnowledgeBase = () => {
         </label>
       </div>
       <p className="mt-2 text-gray-600">
-        Manage your internal documents, FAQs, and policies.
+        Upload PDF, DOCX, or TXT documents to build your knowledge base.
       </p>
 
       {uploadError && (
@@ -108,7 +118,7 @@ const KnowledgeBase = () => {
           {uploadError}
         </div>
       )}
-      
+
       {uploadSuccess && (
         <div className="mt-4 p-3 bg-green-50 border border-green-200 text-green-700 rounded-lg text-sm">
           {uploadSuccess}
@@ -148,12 +158,11 @@ const KnowledgeBase = () => {
                     <div className="flex items-center">
                       <FiFileText className="h-5 w-5 text-gray-400 mr-3" />
                       <div>
-                        <p className="text-sm font-medium text-gray-900">{doc.name}</p>
-                        <p className="text-xs text-gray-500">{doc.original_filename}</p>
+                        <p className="text-sm font-medium text-gray-900">{doc.file_name}</p>
                       </div>
                     </div>
                   </td>
-                  <td className="px-6 py-4 text-sm text-gray-500">{doc.mime_type}</td>
+                  <td className="px-6 py-4 text-sm text-gray-500">{getFileExtension(doc.file_type)}</td>
                   <td className="px-6 py-4 text-sm text-gray-500">{formatFileSize(doc.file_size)}</td>
                   <td className="px-6 py-4">
                     <span className={`px-2 py-1 text-xs rounded-full ${getStatusColor(doc.status)}`}>

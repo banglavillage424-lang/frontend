@@ -280,6 +280,32 @@ export const deleteAiDocument = async (documentId) => {
   });
 };
 
+export const uploadDocument = async (file) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  return authFetch('/api/files/documents', {
+    method: 'POST',
+    body: formData,
+    headers: {
+      'Content-Type': undefined,
+    },
+  });
+};
+
+export const getDocuments = async () => {
+  return authFetch('/api/files/documents');
+};
+
+export const getDocument = async (documentId) => {
+  return authFetch(`/api/files/documents/${documentId}`);
+};
+
+export const deleteDocument = async (documentId) => {
+  return authFetch(`/api/files/documents/${documentId}`, {
+    method: 'DELETE',
+  });
+};
+
 export const getAiConfig = async () => {
   return authFetch('/api/ai/config');
 };
