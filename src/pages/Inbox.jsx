@@ -113,6 +113,16 @@ function ConversationPage() {
   const [savingAi, setSavingAi] = useState(false);
   const messagesEndRef = useRef(null);
 
+  const uniqueMessages = useMemo(() => {
+    const seen = new Set();
+    return messages.filter(msg => {
+      const key = msg.id;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [messages]);
+
   const sendChannelMessageSafe = async (channel, conversationId, text) => {
     const normalizedChannel = String(channel || "").trim().toLowerCase();
     if (normalizedChannel === 'email') {
@@ -369,14 +379,7 @@ function ConversationPage() {
         </div>
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {useMemo(() => {
-          const seen = new Set();
-          return [...messages].filter(msg => {
-            if (seen.has(msg.id)) return false;
-            seen.add(msg.id);
-            return true;
-          });
-        }, [messages]).reverse().map(msg => (
+        {[...uniqueMessages].reverse().map(msg => (
           <div key={msg.id} className={`flex ${msg.direction === 'inbound' ? 'justify-start' : 'justify-end'}`}>
             <div className={`max-w-xs lg:max-w-md p-3 rounded-2xl ${msg.direction === 'inbound' ? 'bg-gray-200' : pendingTempIds.has(msg.id) ? 'bg-orange-100' : 'bg-blue-500 text-white'}`}>
               <p>{msg.text}</p>
