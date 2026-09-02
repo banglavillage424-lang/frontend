@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Routes, Route, Link, useNavigate, useParams, Navigate } from 'react-router-dom';
 import { getConversations, getConversation, getMessages, sendMessengerMessage, sendChannelMessage, replyToEmail, processAiMessage, updateConversationAi } from '../api/api';
 import { Search, Paperclip, Send, Mail, Loader2, RefreshCw, Check, X, Edit3, Wand2 } from 'lucide-react';
@@ -369,7 +369,14 @@ function ConversationPage() {
         </div>
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {[...messages].reverse().map(msg => (
+        {useMemo(() => {
+          const seen = new Set();
+          return [...messages].filter(msg => {
+            if (seen.has(msg.id)) return false;
+            seen.add(msg.id);
+            return true;
+          });
+        }, [messages]).reverse().map(msg => (
           <div key={msg.id} className={`flex ${msg.direction === 'inbound' ? 'justify-start' : 'justify-end'}`}>
             <div className={`max-w-xs lg:max-w-md p-3 rounded-2xl ${msg.direction === 'inbound' ? 'bg-gray-200' : pendingTempIds.has(msg.id) ? 'bg-orange-100' : 'bg-blue-500 text-white'}`}>
               <p>{msg.text}</p>
