@@ -20,33 +20,59 @@ function ConversationListPage() {
   const [error, setError] = useState(null);
   const [syncing, setSyncing] = useState(false);
   const navigate = useNavigate();
+  const mountedRef = useRef(true);
+
+  const loadConversations = useCallback(async () => {
+    try {
+      setLoading(true);
+      const data = await getConversations();
+      if (mountedRef.current) {
+        setConversations(Array.isArray(data) ? data : []);
+      }
+    } catch (e) {
+      if (mountedRef.current) {
+        setError(e.message);
+      }
+    } finally {
+      if (mountedRef.current) {
+        setLoading(false);
+      }
+    }
+  }, []);
 
   const handleRefresh = async () => {
     try {
       setSyncing(true);
       const data = await getConversations();
-      setConversations(Array.isArray(data) ? data : []);
+      if (mountedRef.current) {
+        setConversations(Array.isArray(data) ? data : []);
+      }
     } catch (e) {
-      setError(e.message);
+      if (mountedRef.current) {
+        setError(e.message);
+      }
     } finally {
-      setSyncing(false);
+      if (mountedRef.current) {
+        setSyncing(false);
+      }
     }
   };
 
   useEffect(() => {
-    const loadConversations = async () => {
-      try {
-        setLoading(true);
-        const data = await getConversations();
-        setConversations(Array.isArray(data) ? data : []);
-      } catch (e) {
-        setError(e.message);
-      } finally {
-        setLoading(false);
-      }
-    };
+    mountedRef.current = true;
     loadConversations();
-  }, []);
+
+    const interval = setInterval(() => {
+      if (mountedRef.current) {
+        loadConversations();
+      }
+    }, 10000);
+
+    return () => {
+      mountedRef.current = false;
+      clearInterval(interval);
+    };
+  }, [loadConversations]);
 
   if (loading) return <div className="flex items-center justify-center h-64 text-gray-500">Loading conversations...</div>;
   if (error) return <div className="text-red-500">Error: {error}</div>;
