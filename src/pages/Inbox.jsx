@@ -25,7 +25,7 @@ function ConversationListPage() {
     try {
       setSyncing(true);
       const data = await getConversations();
-      setConversations(data || []);
+      setConversations(Array.isArray(data) ? data : []);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -38,7 +38,7 @@ function ConversationListPage() {
       try {
         setLoading(true);
         const data = await getConversations();
-        setConversations(data || []);
+        setConversations(Array.isArray(data) ? data : []);
       } catch (e) {
         setError(e.message);
       } finally {
@@ -369,14 +369,14 @@ function ConversationPage() {
         </div>
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {messages.map(msg => (
+        {[...messages].reverse().map(msg => (
           <div key={msg.id} className={`flex ${msg.direction === 'inbound' ? 'justify-start' : 'justify-end'}`}>
-            <div className={`max-w-xs lg:max-w-md p-3 rounded-lg ${msg.direction === 'inbound' ? 'bg-gray-200' : pendingTempIds.has(msg.id) ? 'bg-orange-100' : 'bg-blue-500 text-white'}`}>
+            <div className={`max-w-xs lg:max-w-md p-3 rounded-2xl ${msg.direction === 'inbound' ? 'bg-gray-200' : pendingTempIds.has(msg.id) ? 'bg-orange-100' : 'bg-blue-500 text-white'}`}>
               <p>{msg.text}</p>
               {pendingTempIds.has(msg.id) && (
                 <span className="text-xs opacity-70">Sending...</span>
               )}
-              <p className={`text-xs mt-1 ${msg.direction === 'inbound' ? 'text-gray-500' : 'text-blue-100'} text-right`}>
+              <p className={`text-xs mt-1 ${msg.direction === 'inbound' ? 'text-gray-500' : 'text-blue-100'} ${msg.direction === 'inbound' ? 'text-left' : 'text-right'}`}>
                 {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </p>
             </div>
