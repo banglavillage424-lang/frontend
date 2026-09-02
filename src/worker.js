@@ -8,6 +8,11 @@ export default {
       });
     }
 
+    // Proxy API requests to the backend gateway
+    if (url.pathname.startsWith('/api/')) {
+      return proxyToBackend(request, env);
+    }
+
     if (env.ASSETS) {
       const assetResponse = await env.ASSETS.fetch(request);
 
@@ -35,8 +40,88 @@ export default {
     }
 
     return new Response(JSON.stringify({ success: false, error: 'Not Found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
-  }
+  },
 };
+
+async function proxyToBackend(request, env) {
+  const backendUrl = env.VITE_API_URL || 'https://backend.banglavillage424.workers.dev';
+  const url = new URL(request.url);
+  const targetUrl = `${backendUrl}${url.pathname}${url.search}`;
+
+  console.log('[Worker] Proxying API request:', { from: url.pathname, to: targetUrl });
+
+  console.log('[frontend-worker] document content proxy', {
+    hasAuthorization: Boolean(request.headers.get('Authorization')),
+  });
+
+  // Forward relevant headers
+  const headers = new Headers();
+  const forwardHeaders = ['authorization', 'x-persistent-token', 'content-type', 'accept', 'origin'];
+  for (const name of forwardHeaders) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+
+  // For binary responses, we need to preserve the original body
+  const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
+  const body = hasBody ? await request.arrayBuffer() : undefined;
+
+  try {
+    const response = await fetch(targetUrl, {
+      method: request.method,
+      headers,
+      body: body?.byteLength > 0 ? body : undefined,
+      redirect: 'manual',
+    });
+
+    const responseContentType = response.headers.get('content-type');
+    const responseContentLength = response.headers.get('content-length');
+    console.log('[Worker] Backend response:', {
+      status: response.status,
+      contentType: responseContentType,
+      contentLength: responseContentLength,
+      url: url.pathname,
+    });
+
+    const responseHeaders = new Headers();
+    for (const [key, value] of response.headers.entries()) {
+      responseHeaders.set(key, value);
+    }
+
+    const origin = request.headers.get('Origin');
+    if (origin) {
+      responseHeaders.set('Access-Control-Allow-Origin', origin);
+      responseHeaders.set('Vary', 'Origin');
+    }
+
+    const responseArrayBuffer = await response.arrayBuffer();
+    if (response.status === 200 && responseContentType && !responseContentType.includes('application/json')) {
+      try {
+        const previewBytes = new Uint8Array(responseArrayBuffer);
+        const preview = Array.from(previewBytes.slice(0, 16))
+          .map(b => String.fromCharCode(b))
+          .join("");
+        console.log('[Worker] Backend response binary preview:', {
+          url: url.pathname,
+          firstBytes: preview,
+        });
+      } catch {
+        // ignore preview errors
+      }
+    }
+
+    return new Response(responseArrayBuffer, {
+      status: response.status,
+      headers: responseHeaders,
+    });
+  } catch (error) {
+    console.error('[Worker] Proxy error:', error);
+    return new Response(JSON.stringify({ success: false, error: 'Backend unavailable' }), {
+      status: 502,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+}
 
 function isStaticAssetRequest(pathname) {
   if (pathname.startsWith('/assets/')) {

@@ -5,6 +5,21 @@ const REQUEST_TIMEOUT_MS = 30000;
 const MAX_RETRIES = 2;
 const RETRY_DELAY_MS = 1000;
 
+function describeBytes(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const first = Array.from(bytes.slice(0, 16))
+    .map(b => String.fromCharCode(b))
+    .join("");
+  const last = Array.from(bytes.slice(Math.max(0, bytes.length - 16)))
+    .map(b => String.fromCharCode(b))
+    .join("");
+  return {
+    length: bytes.length,
+    firstBytes: first,
+    lastBytes: last,
+  };
+}
+
 let refreshPromise = null;
 
 async function getPersistentToken() {
@@ -66,6 +81,7 @@ async function authFetch(path, options = {}, retryCount = 0) {
   }
 
   let res;
+  const startTime = Date.now();
   try {
     res = await withTimeout(
       fetch(`${API_BASE}${path}`, {
@@ -75,6 +91,16 @@ async function authFetch(path, options = {}, retryCount = 0) {
       REQUEST_TIMEOUT_MS
     );
   } catch (error) {
+    const elapsed = Date.now() - startTime;
+    console.error('[Document Save] fetch failed', {
+      path,
+      method: options.method || 'GET',
+      url: `${API_BASE}${path}`,
+      errorName: error.name,
+      errorMessage: error.message,
+      errorStack: error.stack,
+      elapsed,
+    });
     if (error.name === 'TypeError' && error.message === 'Failed to fetch') {
       throw new Error('Network error: Unable to reach the server. Please check your connection.');
     }
@@ -83,6 +109,15 @@ async function authFetch(path, options = {}, retryCount = 0) {
 
   const contentType = res.headers.get('content-type') || '';
   const result = contentType.includes('application/json') ? await res.json() : {};
+
+  console.log('[Document Save] Response received', {
+    path,
+    method: options.method || 'GET',
+    status: res.status,
+    statusText: res.statusText,
+    contentType,
+    elapsed: Date.now() - startTime,
+  });
 
   if (res.status === 401 && retryCount === 0) {
     console.log(`[Auth] 401 on ${path}, attempting refresh...`);
@@ -299,7 +334,28 @@ export const getDocument = async (documentId) => {
 };
 
 export const getDocumentContentStream = async (documentId) => {
-  const session = getSessionCache();
+  if (!supabase) {
+    throw new Error('Supabase client is not configured');
+  }
+
+  let session = null;
+  try {
+    const { data } = await supabase.auth.getSession();
+    session = data.session;
+  } catch (e) {
+    console.error('[API] getSession failed:', e);
+  }
+
+  if (!session?.access_token) {
+    try {
+      const { data } = await supabase.auth.refreshSession();
+      if (data.session) {
+        session = data.session;
+      }
+    } catch (e) {
+      console.error('[API] refreshSession failed:', e);
+    }
+  }
 
   console.log('[API] document content auth', {
     hasSession: Boolean(session),
@@ -334,33 +390,84 @@ export const getDocumentContentStream = async (documentId) => {
     );
   }
 
-  const blob = await res.blob();
+  const arrayBuffer = await res.arrayBuffer();
+  const desc = describeBytes(arrayBuffer);
+  console.log('[API] document binary', {
+    length: desc.length,
+    firstBytes: desc.firstBytes,
+    lastBytes: desc.lastBytes,
+  });
 
-  return blob;
+  if (desc.length === 0) {
+    throw new Error('Document content is empty');
+  }
+
+  return arrayBuffer;
 };
 
-export const downloadDocument = async (documentId, fileName) => {
-  console.log('[API] Download request:', { documentId, fileName });
+export const downloadDocument = async (documentId, fileName, mimeType) => {
+  console.log('[API] Download request:', { documentId, fileName, mimeType });
 
-  const blob = await getDocumentContentStream(documentId);
+  const arrayBuffer = await getDocumentContentStream(documentId);
 
-  const url = window.URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName || 'document';
-  document.body.appendChild(a);
-  a.click();
-  window.URL.revokeObjectURL(url);
-  document.body.removeChild(a);
+  if (!(arrayBuffer instanceof ArrayBuffer)) {
+    throw new Error('Document content did not return an ArrayBuffer');
+  }
 
-  console.log('[API] Download complete:', { fileName, size: blob.size });
+  const blob = new Blob([arrayBuffer], {
+    type: mimeType || 'application/octet-stream',
+  });
+
+  const blobUrl = window.URL.createObjectURL(blob);
+
+  try {
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = fileName || 'document';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } finally {
+    window.URL.revokeObjectURL(blobUrl);
+  }
 };
 
 export const updateDocumentContent = async (documentId, content) => {
-  return authFetch(`/api/files/documents/${documentId}`, {
+  const startTime = Date.now();
+  const url = `${API_BASE}/api/files/documents/${documentId}`;
+  console.log('[Document Save] Starting save', {
+    documentId,
     method: 'PUT',
-    body: JSON.stringify({ content }),
+    url,
+    contentType: 'application/json',
+    contentLength: typeof content === 'string' ? content.length : undefined,
+    hasAuthHeader: true,
+    hasPersistentToken: Boolean(persistentToken),
   });
+
+  try {
+    const result = await authFetch(`/api/files/documents/${documentId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ content }),
+    });
+
+    const elapsed = Date.now() - startTime;
+    console.log('[Document Save] Save completed', {
+      documentId,
+      elapsed,
+      result,
+    });
+
+    return result;
+  } catch (e) {
+    const elapsed = Date.now() - startTime;
+    console.error('[Document Save] Save failed', {
+      documentId,
+      elapsed,
+      error: e.message,
+    });
+    throw e;
+  }
 };
 
 export const deleteDocument = async (documentId) => {

@@ -87,15 +87,52 @@ const KnowledgeBase = () => {
   const getFileExtension = (mimeType) => {
     const extensions = {
       'application/pdf': 'PDF',
+      'application/msword': 'DOC',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'DOCX',
       'text/plain': 'TXT',
-      'text/csv': 'CSV',
+      'application/rtf': 'RTF',
+      'application/vnd.oasis.opendocument.text': 'ODT',
+      'application/vnd.apple.pages': 'PAGES',
       'text/markdown': 'MD',
+      'text/csv': 'CSV',
+      'text/tab-separated-values': 'TSV',
       'application/json': 'JSON',
+      'application/xml': 'XML',
+      'application/x-yaml': 'YAML',
+      'application/toml': 'TOML',
+      'application/sql': 'SQL',
+      'application/javascript': 'JS',
+      'application/typescript': 'TS',
+      'text/css': 'CSS',
+      'text/html': 'HTML',
+      'application/vnd.ms-excel': 'XLS',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'XLSX',
+      'application/vnd.oasis.opendocument.spreadsheet': 'ODS',
+      'application/vnd.ms-powerpoint': 'PPT',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PPTX',
+      'application/vnd.oasis.opendocument.presentation': 'ODP',
       'image/png': 'PNG',
       'image/jpeg': 'JPG',
       'image/gif': 'GIF',
       'image/webp': 'WebP',
+      'image/svg+xml': 'SVG',
+      'image/bmp': 'BMP',
+      'image/tiff': 'TIFF',
+      'image/x-icon': 'ICO',
+      'audio/mpeg': 'MP3',
+      'audio/wav': 'WAV',
+      'audio/ogg': 'OGG',
+      'audio/mp4': 'M4A',
+      'audio/flac': 'FLAC',
+      'audio/aac': 'AAC',
+      'video/mp4': 'MP4',
+      'video/webm': 'WEBM',
+      'video/quicktime': 'MOV',
+      'video/x-matroska': 'MKV',
+      'video/x-msvideo': 'AVI',
+      'application/zip': 'ZIP',
+      'application/x-tar': 'TAR',
+      'application/gzip': 'GZ',
     };
     return extensions[mimeType] || 'FILE';
   };
@@ -146,7 +183,7 @@ const KnowledgeBase = () => {
             type="file"
             onChange={handleUpload}
             className="hidden"
-            accept=".pdf,.docx,.txt,.csv,.md,.json,.png,.jpg,.jpeg,.gif,.webp"
+            accept=".pdf,.doc,.docx,.txt,.rtf,.odt,.pages,.md,.markdown,.csv,.tsv,.json,.xml,.yaml,.yml,.toml,.ini,.conf,.log,.sql,.js,.jsx,.ts,.tsx,.css,.html,.htm,.png,.jpg,.jpeg,.gif,.webp,.svg,.bmp,.tiff,.tif,.ico,.mp3,.wav,.ogg,.m4a,.flac,.aac,.mp4,.webm,.mov,.mkv,.avi,.zip,.tar,.gz"
             disabled={uploading}
           />
         </label>
