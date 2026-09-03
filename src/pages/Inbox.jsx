@@ -1,8 +1,20 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Routes, Route, Link, useNavigate, useParams, Navigate } from 'react-router-dom';
-import { getConversations, getConversation, getMessages, sendMessengerMessage, sendChannelMessage, replyToEmail, processAiMessage, updateConversationAi } from '../api/api';
+import {
+  getConversations,
+  getConversation,
+  getMessages,
+  sendMessengerMessage,
+  sendChannelMessage,
+  replyToEmail,
+  processAiMessage,
+  updateConversationAi,
+  getAiRepliesForConversation,
+  approveAndSendAiReply,
+  rejectAiReply,
+} from '../api/api';
 import { supabase, useAuth } from '../contexts/AuthContext';
-import { Search, Paperclip, Send, Mail, Loader2, RefreshCw, Check, X, Edit3, Wand2 } from 'lucide-react';
+import { Search, Paperclip, Send, Mail, Loader2, RefreshCw, Check, X, Edit3, Wand2, Sparkles } from 'lucide-react';
 
 function Inbox() {
   return (
@@ -167,6 +179,10 @@ function ConversationPage() {
   const [editedDraft, setEditedDraft] = useState("");
   const [aiEnabled, setAiEnabled] = useState(false);
   const [savingAi, setSavingAi] = useState(false);
+  // Pending AI suggestions for this conversation. Each suggestion is
+  // a row from ai_replies with status='pending_approval'.
+  const [pendingSuggestions, setPendingSuggestions] = useState([]);
+  const [processingSuggestionId, setProcessingSuggestionId] = useState(null);
   const messagesEndRef = useRef(null);
 
   const uniqueMessages = useMemo(() => {
@@ -217,6 +233,21 @@ function ConversationPage() {
     }
   };
 
+  // Load pending AI suggestions for this conversation (initial fetch).
+  const loadPendingSuggestions = useCallback(async () => {
+    if (!conversationId) return;
+    try {
+      const data = await getAiRepliesForConversation(conversationId);
+      const arr = Array.isArray(data) ? data : [];
+      // Only show pending_approval. sent/rejected/failed/approved are still
+      // visible in the database for audit, but should not be displayed
+      // as actionable suggestions.
+      setPendingSuggestions(arr.filter(r => r.status === 'pending_approval'));
+    } catch (e) {
+      console.error('Failed to load AI suggestions:', e);
+    }
+  }, [conversationId]);
+
   useEffect(() => {
     const fetchConversation = async () => {
       if (!conversationId) return;
@@ -229,6 +260,9 @@ function ConversationPage() {
         setConversation(convo);
         setMessages(msgs || []);
         setPendingTempIds(new Set());
+        // Load existing pending AI suggestions so they show up the
+        // moment the user opens the conversation (not just on realtime).
+        await loadPendingSuggestions();
       } catch (e) {
         setError(e.message);
       } finally {
@@ -236,12 +270,12 @@ function ConversationPage() {
       }
     };
     fetchConversation();
-  }, [conversationId]);
+  }, [conversationId, loadPendingSuggestions]);
 
   useEffect(() => {
     if (!supabase || !user?.id || !conversationId) return;
 
-    const channel = supabase
+    const msgChannel = supabase
       .channel(`messages-${conversationId}`)
       .on('postgres_changes', {
         event: 'INSERT',
@@ -256,14 +290,51 @@ function ConversationPage() {
       })
       .subscribe();
 
+    const aiChannel = supabase
+      .channel(`ai-replies-${conversationId}`)
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'ai_replies',
+        filter: `conversation_id=eq.${conversationId}`,
+      }, (payload) => {
+        if (payload.new && payload.new.status === 'pending_approval') {
+          setPendingSuggestions(prev => {
+            if (prev.some(s => s.id === payload.new.id)) return prev;
+            return [payload.new, ...prev];
+          });
+        }
+      })
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'ai_replies',
+        filter: `conversation_id=eq.${conversationId}`,
+      }, (payload) => {
+        // If a row transitioned out of pending_approval, remove it.
+        if (payload.new && payload.new.status !== 'pending_approval') {
+          setPendingSuggestions(prev => prev.filter(s => s.id !== payload.new.id));
+        } else if (payload.new && payload.new.status === 'pending_approval') {
+          setPendingSuggestions(prev => {
+            const idx = prev.findIndex(s => s.id === payload.new.id);
+            if (idx === -1) return [payload.new, ...prev];
+            const next = prev.slice();
+            next[idx] = payload.new;
+            return next;
+          });
+        }
+      })
+      .subscribe();
+
     return () => {
-      supabase.removeChannel(channel);
+      supabase.removeChannel(msgChannel);
+      supabase.removeChannel(aiChannel);
     };
   }, [user?.id, conversationId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, pendingSuggestions]);
 
   const refreshMessages = useCallback(async () => {
     try {
@@ -283,7 +354,7 @@ function ConversationPage() {
   }, [conversationId]);
 
   useEffect(() => {
-    const interval = setInterval(refreshMessages, 3000);
+    const interval = setInterval(refreshMessages, 5000);
     return () => clearInterval(interval);
   }, [conversationId, refreshMessages]);
 
@@ -305,7 +376,7 @@ function ConversationPage() {
       const result = await processAiMessage(conversationId, lastMessage.id);
       setAiDraft(result);
       setEditingDraft(false);
-      setEditedDraft(result.reply || '');
+      setEditedDraft(result?.reply || '');
     } catch (e) {
       setAiError(e.message || 'Failed to generate AI reply.');
     } finally {
@@ -331,7 +402,7 @@ function ConversationPage() {
       const result = await processAiMessage(conversationId, lastMessage.id, true);
       setAiDraft(result);
       setEditingDraft(false);
-      setEditedDraft(result.reply || '');
+      setEditedDraft(result?.reply || '');
     } catch (e) {
       setAiError(e.message || 'Failed to regenerate AI reply.');
     } finally {
@@ -339,38 +410,60 @@ function ConversationPage() {
     }
   };
 
+  // Accept a pending AI suggestion and send it through the correct
+  // channel worker (via the backend gateway approve-and-send endpoint).
+  const handleAcceptSuggestion = async (suggestion, editedText) => {
+    if (!suggestion) return;
+    setProcessingSuggestionId(suggestion.id);
+    try {
+      const text = editedText !== undefined ? editedText : (suggestion.reply_text || suggestion.reply || '');
+      await approveAndSendAiReply(suggestion.id, text);
+      // The ai_replies UPDATE realtime will remove this from the list
+      // when status becomes 'sent' or 'failed'.
+      await loadPendingSuggestions();
+      await refreshMessages();
+    } catch (e) {
+      setError(e.message || 'Failed to send suggestion.');
+    } finally {
+      setProcessingSuggestionId(null);
+    }
+  };
+
+  const handleRejectSuggestion = async (suggestion) => {
+    if (!suggestion) return;
+    setProcessingSuggestionId(suggestion.id);
+    try {
+      await rejectAiReply(suggestion.id);
+      await loadPendingSuggestions();
+    } catch (e) {
+      setError(e.message || 'Failed to reject suggestion.');
+    } finally {
+      setProcessingSuggestionId(null);
+    }
+  };
+
+  // Inline Accept & Send for the "Generate AI Reply" button flow.
   const handleApproveAndSend = async () => {
     const textToSend = editingDraft ? editedDraft : (aiDraft?.reply || '');
     if (!textToSend.trim() || !conversation) return;
-
-    const tempId = `temp-${Date.now()}`;
-    setPendingTempIds(prev => new Set([...prev, tempId]));
-    setAiDraft(null);
-    setEditingDraft(false);
-    setAiError(null);
-
     try {
-      const channel = conversation?.channel || 'messenger';
-      const result = await sendChannelMessageSafe(channel, conversation.id, textToSend);
-
-      if (!result.success) {
-        setError(result.message || "Failed to send approved message.");
-        setPendingTempIds(prev => {
-          const next = new Set(prev);
-          next.delete(tempId);
-          return next;
-        });
-        return;
+      // Route through the same approve-and-send endpoint so the
+      // ai_replies row is updated to 'sent'. If the user clicked
+      // "Generate AI Reply" first, we have an ai_replies row already.
+      if (aiDraft?.aiReplyId) {
+        await approveAndSendAiReply(aiDraft.aiReplyId, textToSend);
+      } else {
+        // Fall back: just send through the channel directly.
+        const channel = conversation?.channel || 'messenger';
+        await sendChannelMessageSafe(channel, conversation.id, textToSend);
       }
-
+      setAiDraft(null);
+      setEditingDraft(false);
+      setAiError(null);
       await refreshMessages();
+      await loadPendingSuggestions();
     } catch (e) {
-      setError(e.message || "Failed to send approved message. Please try again.");
-      setPendingTempIds(prev => {
-        const next = new Set(prev);
-        next.delete(tempId);
-        return next;
-      });
+      setError(e.message || 'Failed to send approved message.');
     }
   };
 
@@ -405,7 +498,6 @@ function ConversationPage() {
         return;
       }
 
-      // Remove optimistic message before refreshing to prevent duplicates
       setMessages(prev => prev.filter(m => m.id !== tempId));
       setPendingTempIds(prev => {
         const next = new Set(prev);
@@ -471,10 +563,23 @@ function ConversationPage() {
             </div>
           </div>
         ))}
+
+        {/* Pending AI Suggestions - rendered as part of the conversation */}
+        {pendingSuggestions.map(suggestion => (
+          <PendingAiSuggestionCard
+            key={suggestion.id}
+            suggestion={suggestion}
+            onAccept={handleAcceptSuggestion}
+            onReject={handleRejectSuggestion}
+            processing={processingSuggestionId === suggestion.id}
+          />
+        ))}
+
         <div ref={messagesEndRef} />
 
-        {/* AI Draft Section */}
-        {(aiLoading || aiDraft || aiError) && (
+        {/* AI Draft Section (only shown when the user explicitly generates one
+            without an existing pending suggestion). */}
+        {pendingSuggestions.length === 0 && (aiLoading || aiDraft || aiError) && (
           <div className="mt-4 p-4 border rounded-lg bg-indigo-50">
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-sm font-semibold text-indigo-800 flex items-center gap-2">
@@ -596,6 +701,104 @@ function ConversationPage() {
         <button onClick={handleSendMessage} className="ml-2 text-blue-500 hover:text-blue-700 disabled:opacity-50" disabled={!newMessage.trim()}>
           <Send className="h-5 w-5" />
         </button>
+      </div>
+    </div>
+  );
+}
+
+// Inline card that shows a pending AI suggestion as part of the
+// conversation. Includes Accept & Send, Edit & Send, and Reject buttons.
+function PendingAiSuggestionCard({ suggestion, onAccept, onReject, processing }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(suggestion.reply_text || suggestion.reply || '');
+  useEffect(() => {
+    setText(suggestion.reply_text || suggestion.reply || '');
+  }, [suggestion.id, suggestion.reply_text, suggestion.reply]);
+
+  const intentLabel = suggestion.intent || 'AI suggestion';
+  const confidence = typeof suggestion.confidence === 'number' ? Math.round(suggestion.confidence * 100) : null;
+
+  return (
+    <div className="flex justify-end">
+      <div className="max-w-xs lg:max-w-md p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-gray-900">
+        <div className="flex items-center justify-between mb-1">
+          <div className="flex items-center gap-1 text-xs font-semibold text-indigo-700">
+            <Sparkles className="h-3 w-3" />
+            AI SUGGESTION
+          </div>
+          <div className="flex items-center gap-2">
+            {confidence !== null && (
+              <span className="text-[10px] text-indigo-600">{confidence}% confidence</span>
+            )}
+            <span className="text-[10px] bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">
+              {intentLabel}
+            </span>
+          </div>
+        </div>
+        {editing ? (
+          <textarea
+            className="w-full p-2 border rounded-md text-sm mb-2 bg-white"
+            rows={4}
+            value={text}
+            onChange={e => setText(e.target.value)}
+          />
+        ) : (
+          <p className="text-sm whitespace-pre-wrap mb-2">{text}</p>
+        )}
+        <div className="flex items-center gap-2">
+          {editing ? (
+            <>
+              <button
+                onClick={() => {
+                  setEditing(false);
+                  setText(suggestion.reply_text || suggestion.reply || '');
+                }}
+                disabled={processing}
+                className="text-xs px-2 py-1 bg-gray-200 text-gray-700 rounded hover:bg-gray-300 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => onAccept(suggestion, text)}
+                disabled={processing || !text.trim()}
+                className="text-xs px-2 py-1 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50 flex items-center gap-1"
+              >
+                <Check className="h-3 w-3" />
+                Edit & Send
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={() => onAccept(suggestion)}
+                disabled={processing}
+                className="text-xs px-2 py-1 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50 flex items-center gap-1"
+              >
+                <Check className="h-3 w-3" />
+                Accept & Send
+              </button>
+              <button
+                onClick={() => setEditing(true)}
+                disabled={processing}
+                className="text-xs px-2 py-1 bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 disabled:opacity-50 flex items-center gap-1"
+              >
+                <Edit3 className="h-3 w-3" />
+                Edit
+              </button>
+              <button
+                onClick={() => onReject(suggestion)}
+                disabled={processing}
+                className="text-xs px-2 py-1 bg-red-100 text-red-700 rounded hover:bg-red-200 disabled:opacity-50 flex items-center gap-1"
+              >
+                <X className="h-3 w-3" />
+                Reject
+              </button>
+            </>
+          )}
+        </div>
+        <p className="text-[10px] mt-1 text-indigo-400 text-right">
+          {suggestion.created_at ? new Date(suggestion.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+        </p>
       </div>
     </div>
   );

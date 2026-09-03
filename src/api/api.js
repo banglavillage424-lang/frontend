@@ -290,10 +290,17 @@ export const replyToEmail = async ({ messageId, externalId, text, subject, custo
 };
 
 export const processAiMessage = async (conversationId, messageId, regenerate = false) => {
-  return authFetch('/api/ai/process', {
+  const result = await authFetch('/api/ai/process', {
     method: 'POST',
     body: JSON.stringify({ conversationId, messageId, regenerate }),
   });
+  // The AI worker returns { success, data: { result: { reply, intent, ... } } }.
+  // authFetch already unwraps `data`, so `result` is { result: { reply, ... } }.
+  // Surface the inner result so the UI can use `result.reply` directly.
+  if (result && typeof result === 'object' && result.result) {
+    return result.result;
+  }
+  return result;
 };
 
 export const getAiDocuments = async () => {
@@ -511,8 +518,17 @@ export const getMessengerMessages = async (opts = {}) => {
   return authFetch(`/api/channels/messenger/messages?${params.toString()}`);
 };
 
-export const getPendingAiReplies = async () => {
-  return authFetch('/api/ai-replies?status=pending_approval');
+export const getPendingAiReplies = async (opts = {}) => {
+  const params = new URLSearchParams();
+  if (opts.conversationId) {
+    params.set('conversation_id', String(opts.conversationId));
+  }
+  const qs = params.toString();
+  return authFetch(`/api/ai-replies${qs ? `?${qs}` : ''}`);
+};
+
+export const getAiRepliesForConversation = async (conversationId) => {
+  return authFetch(`/api/ai-replies?conversation_id=${encodeURIComponent(conversationId)}`);
 };
 
 export const getFailedAiReplies = async () => {
