@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Routes, Route, Link, useNavigate, useParams, Navigate } from 'react-router-dom';
 import { getConversations, getConversation, getMessages, sendMessengerMessage, sendChannelMessage, replyToEmail, processAiMessage, updateConversationAi } from '../api/api';
+import { supabase, useAuth } from '../contexts/AuthContext';
 import { Search, Paperclip, Send, Mail, Loader2, RefreshCw, Check, X, Edit3, Wand2 } from 'lucide-react';
 
 function Inbox() {
@@ -15,6 +16,7 @@ function Inbox() {
 }
 
 function ConversationListPage() {
+  const { user } = useAuth();
   const [conversations, setConversations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -74,6 +76,33 @@ function ConversationListPage() {
     };
   }, [loadConversations]);
 
+  useEffect(() => {
+    if (!supabase || !user?.id) return;
+
+    const channel = supabase
+      .channel('inbox-conversations')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'conversations',
+        filter: `owner_user_id=eq.${user.id}`,
+      }, (payload) => {
+        if (payload.eventType === 'INSERT') {
+          setConversations(prev => {
+            if (prev.some(c => c.id === payload.new.id)) return prev;
+            return [payload.new, ...prev];
+          });
+        } else if (payload.eventType === 'UPDATE') {
+          setConversations(prev => prev.map(c => c.id === payload.new.id ? payload.new : c));
+        }
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id]);
+
   if (loading) return <div className="flex items-center justify-center h-64 text-gray-500">Loading conversations...</div>;
   if (error) return <div className="text-red-500">Error: {error}</div>;
 
@@ -124,6 +153,7 @@ function ConversationListPage() {
 
 function ConversationPage() {
   const { conversationId } = useParams();
+  const { user } = useAuth();
   const [messages, setMessages] = useState([]);
   const [conversation, setConversation] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -207,6 +237,29 @@ function ConversationPage() {
     };
     fetchConversation();
   }, [conversationId]);
+
+  useEffect(() => {
+    if (!supabase || !user?.id || !conversationId) return;
+
+    const channel = supabase
+      .channel(`messages-${conversationId}`)
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'messages',
+        filter: `conversation_id=eq.${conversationId}`,
+      }, (payload) => {
+        setMessages(prev => {
+          if (prev.some(m => m.id === payload.new.id)) return prev;
+          return [...prev, payload.new];
+        });
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id, conversationId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
