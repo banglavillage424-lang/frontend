@@ -523,8 +523,12 @@ export const approveAiReply = async (id) => {
   return authFetch(`/api/ai-replies/${id}/approve`, { method: 'POST' });
 };
 
-export const approveAndSendAiReply = async (id) => {
-  return authFetch(`/api/ai-replies/${id}/approve-and-send`, { method: 'POST' });
+export const approveAndSendAiReply = async (id, editedReply) => {
+  const body = editedReply !== undefined ? { editedReply } : {};
+  return authFetch(`/api/ai-replies/${id}/approve-and-send`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 };
 
 export const rejectAiReply = async (id) => {

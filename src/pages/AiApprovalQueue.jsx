@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { getPendingAiReplies, approveAndSendAiReply, rejectAiReply, retryAiReplySend, getFailedAiReplies } from '../api/api';
-import { CheckCircleIcon, XCircleIcon, ClockIcon, RefreshIcon } from '../components/Icons';
+import { CheckCircleIcon, XCircleIcon, ClockIcon, RefreshIcon, PencilIcon } from '../components/Icons';
 
 const AiApprovalQueue = () => {
   const [pending, setPending] = useState([]);
@@ -9,6 +9,8 @@ const AiApprovalQueue = () => {
   const [error, setError] = useState(null);
   const [actionId, setActionId] = useState(null);
   const [tab, setTab] = useState('pending');
+  const [editingId, setEditingId] = useState(null);
+  const [editText, setEditText] = useState('');
 
   const fetchData = async () => {
     try {
@@ -75,63 +77,132 @@ const AiApprovalQueue = () => {
     }
   };
 
-  const renderItem = (item, isFailed) => (
-    <div key={item.id} className="card p-5">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 mb-2">
-            {isFailed ? (
-              <RefreshIcon width={16} height={16} className="text-red-600" />
+  const handleEdit = (id, currentText) => {
+    setEditingId(id);
+    setEditText(currentText || '');
+  };
+
+  const handleEditSend = async (id) => {
+    try {
+      setActionId(id);
+      const result = await approveAndSendAiReply(id, editText);
+      const sent = result && result.data && result.data.sent;
+      if (!sent && result && result.sendError) {
+        setError(`Send failed: ${result.sendError}`);
+      }
+      setEditingId(null);
+      setEditText('');
+      await fetchData();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setEditingId(null);
+    setEditText('');
+  };
+
+  const renderItem = (item, isFailed) => {
+    const isEditing = editingId === item.id && !isFailed;
+
+    return (
+      <div key={item.id} className="card p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 mb-2">
+              {isFailed ? (
+                <RefreshIcon width={16} height={16} className="text-red-600" />
+              ) : (
+                <ClockIcon width={16} height={16} className="text-yellow-600" />
+              )}
+              <span className={`text-xs font-medium ${isFailed ? 'text-red-600' : 'text-gray-500'}`}>
+                {isFailed ? 'Send failed' : 'Pending approval'}
+              </span>
+            </div>
+            <p className="text-sm font-medium text-gray-900 mb-1">Reply to conversation #{item.conversation_id}</p>
+            {isEditing ? (
+              <textarea
+                className="w-full border border-gray-300 rounded-md p-2 text-sm text-gray-700"
+                rows={6}
+                value={editText}
+                onChange={(e) => setEditText(e.target.value)}
+              />
             ) : (
-              <ClockIcon width={16} height={16} className="text-yellow-600" />
+              <p className="text-sm text-gray-700 whitespace-pre-wrap">{item.reply_text}</p>
             )}
-            <span className={`text-xs font-medium ${isFailed ? 'text-red-600' : 'text-gray-500'}`}>
-              {isFailed ? 'Send failed' : 'Pending approval'}
-            </span>
+            {item.reason && (
+              <p className="text-xs text-gray-500 mt-2">Reason: {item.reason}</p>
+            )}
+            {isFailed && item.sendError && (
+              <p className="text-xs text-red-500 mt-2">Error: {item.sendError}</p>
+            )}
           </div>
-          <p className="text-sm font-medium text-gray-900 mb-1">Reply to conversation #{item.conversation_id}</p>
-          <p className="text-sm text-gray-700 whitespace-pre-wrap">{item.reply_text}</p>
-          {item.reason && (
-            <p className="text-xs text-gray-500 mt-2">Reason: {item.reason}</p>
-          )}
-          {isFailed && item.sendError && (
-            <p className="text-xs text-red-500 mt-2">Error: {item.sendError}</p>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          {isFailed ? (
-            <button
-              className="btn btn-primary"
-              disabled={actionId === item.id}
-              onClick={() => handleRetry(item.id)}
-            >
-              <RefreshIcon width={16} height={16} />
-              Retry Send
-            </button>
-          ) : (
-            <>
+          <div className="flex items-center gap-2">
+            {isFailed ? (
               <button
                 className="btn btn-primary"
                 disabled={actionId === item.id}
-                onClick={() => handleApprove(item.id)}
+                onClick={() => handleRetry(item.id)}
               >
-                <CheckCircleIcon width={16} height={16} />
-                Approve
+                <RefreshIcon width={16} height={16} />
+                Retry Send
               </button>
-              <button
-                className="btn btn-danger"
-                disabled={actionId === item.id}
-                onClick={() => handleReject(item.id)}
-              >
-                <XCircleIcon width={16} height={16} />
-                Reject
-              </button>
-            </>
-          )}
+            ) : isEditing ? (
+              <>
+                <button
+                  className="btn btn-primary"
+                  disabled={actionId === item.id || !editText.trim()}
+                  onClick={() => handleEditSend(item.id)}
+                >
+                  <CheckCircleIcon width={16} height={16} />
+                  Send
+                </button>
+                <button
+                  className="btn"
+                  disabled={actionId === item.id}
+                  onClick={handleCancelEdit}
+                  style={{ background: '#e5e7eb', color: '#374151' }}
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  className="btn btn-primary"
+                  disabled={actionId === item.id}
+                  onClick={() => handleApprove(item.id)}
+                >
+                  <CheckCircleIcon width={16} height={16} />
+                  Accept &amp; Send
+                </button>
+                <button
+                  className="btn"
+                  disabled={actionId === item.id}
+                  onClick={() => handleEdit(item.id, item.reply_text)}
+                  style={{ background: '#e5e7eb', color: '#374151' }}
+                >
+                  <PencilIcon width={16} height={16} />
+                  Edit
+                </button>
+                <button
+                  className="btn btn-danger"
+                  disabled={actionId === item.id}
+                  onClick={() => handleReject(item.id)}
+                >
+                  <XCircleIcon width={16} height={16} />
+                  Reject
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div>

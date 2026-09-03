@@ -89,3 +89,6 @@ export const BotIcon = (p) => (
 export const RefreshIcon = (p) => (
   <S {...p}><polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></S>
 );
+export const PencilIcon = (p) => (
+  <S {...p}><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></S>
+);
