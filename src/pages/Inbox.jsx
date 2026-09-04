@@ -222,7 +222,7 @@ function ConversationPage() {
   const uniqueMessages = useMemo(() => {
     const seen = new Set();
     return messages.filter(msg => {
-      const key = msg.id;
+      const key = msg.id || msg.externalId || msg.gmailMessageId || `${msg.timestamp}|${msg.sender}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -316,12 +316,17 @@ function ConversationPage() {
         schema: 'public',
         table: 'messages',
         filter: `conversation_id=eq.${conversationId}`,
-      }, (payload) => {
-        setMessages(prev => {
-          if (prev.some(m => m.id === payload.new.id)) return prev;
-          return [...prev, payload.new];
-        });
-      })
+       }, (payload) => {
+         const newMsg = payload.new;
+         const dedupKey = newMsg.id || newMsg.externalId || newMsg.external_message_id || newMsg.gmailMessageId;
+         setMessages(prev => {
+           if (prev.some(m => {
+             const k = m.id || m.externalId || m.external_message_id || m.gmailMessageId;
+             return k === dedupKey;
+           })) return prev;
+           return [...prev, newMsg];
+         });
+       })
       .subscribe();
 
     const aiChannel = supabase
@@ -373,11 +378,12 @@ function ConversationPage() {
   const refreshMessages = useCallback(async () => {
     try {
       const msgs = await getMessages(conversationId);
-      // Deduplicate messages by ID to prevent duplicates
+      // Deduplicate messages by ID or external ID to prevent duplicates
       const seen = new Set();
       const deduped = (msgs || []).filter(msg => {
-        if (seen.has(msg.id)) return false;
-        seen.add(msg.id);
+        const key = msg.id || msg.externalId || msg.external_message_id || msg.gmailMessageId;
+        if (seen.has(key)) return false;
+        seen.add(key);
         return true;
       });
       setMessages(deduped);
@@ -509,7 +515,7 @@ function ConversationPage() {
     if (!newMessage.trim()) return;
 
     const messageText = newMessage;
-    const tempId = `temp-${Date.now()}`;
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
     setPendingTempIds(prev => new Set([...prev, tempId]));
 
     const optimisticMessage = {
