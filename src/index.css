@@ -107,7 +107,8 @@ button { font-family: inherit; }
 
 .main-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; margin-left: var(--sidebar-w); }
 
-.topbar { height: var(--topbar-h); flex-shrink: 0; background: rgba(255, 255, 255, 0.92); backdrop-filter: saturate(180%) blur(8px); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 14px; padding: 0 24px; position: sticky; top: 0; z-index: 30; }
+.topbar { height: var(--topbar-h); flex-shrink: 0; background: rgba(255, 255, 255, 0.92); backdrop-filter: saturate(180%) blur(8px); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; padding: 0 16px; position: sticky; top: 0; z-index: 30; min-width: 0; }
+@media (min-width: 640px) { .topbar { padding: 0 24px; gap: 14px; } }
 .topbar-search { position: relative; width: 100%; max-width: 340px; margin-left: auto; }
 .topbar-search > .icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .topbar-search .input { padding-left: 36px; background: var(--surface-2); border-color: transparent; }
@@ -117,7 +118,8 @@ button { font-family: inherit; }
 .topbar-profile img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
 .bell-dot { position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); border: 2px solid var(--surface); }
 
-.main { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 24px; max-width: 100%; }
+.main { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 16px; max-width: 100%; min-width: 0; }
+@media (min-width: 640px) { .main { padding: 24px; } }
 
 /* ===== Responsive shell ===== */
 @media (min-width: 1024px) {
@@ -228,5 +230,128 @@ input:checked + .slider:before { transform: translateX(20px); }
   word-break: break-word;
   max-width: 100%;
   min-width: 0;
+}
+
+/* ===== Channels page =====
+   Moved out of an inline <style> block in Channels.jsx so it can
+   share a single stylesheet and so dev tools don't show a giant
+   "style" attribute on the root div. */
+.channel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+}
+.channel-card {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.channel-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.channel-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #eef2ff;
+  color: #4f46e5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.channel-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #111827;
+}
+.channel-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: #6b7280;
+}
+.channel-description {
+  margin: 0;
+  font-size: 14px;
+  color: #4b5563;
+  line-height: 1.45;
+}
+.channel-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.channel-status {
+  font-size: 13px;
+  font-weight: 500;
+}
+.status-connected {
+  color: #166534;
+}
+.status-disconnected {
+  color: #6b7280;
+}
+.status-coming-soon {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 600;
+}
+.channel-error {
+  width: 100%;
+  color: #dc2626;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.channel-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  min-height: 44px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-primary {
+  background: #4f46e5;
+  color: #fff;
+}
+.btn-primary:hover {
+  background: #4338ca;
+}
+.btn-primary:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+.btn-danger {
+  background: #dc2626;
+  color: #fff;
+}
+.btn-danger:hover {
+  background: #b91c1c;
 }
 

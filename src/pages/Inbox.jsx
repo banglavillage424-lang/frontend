@@ -76,11 +76,13 @@ function ConversationListPage() {
     mountedRef.current = true;
     loadConversations();
 
+    // Polling fallback. The primary path is the Supabase realtime channel
+    // below. 30s interval so we don't hammer the gateway.
     const interval = setInterval(() => {
       if (mountedRef.current) {
         loadConversations();
       }
-    }, 10000);
+    }, 30000);
 
     return () => {
       mountedRef.current = false;
@@ -116,45 +118,77 @@ function ConversationListPage() {
   }, [user?.id]);
 
   if (loading) return <div className="flex items-center justify-center h-64 text-gray-500">Loading conversations...</div>;
-  if (error) return <div className="text-red-500">Error: {error}</div>;
+  if (error) return (
+    <div className="bg-white rounded-lg shadow-md p-6">
+      <div className="text-red-600 text-sm" role="alert">Error: {error}</div>
+      <button onClick={loadConversations} className="mt-3 px-3 py-2 min-h-[36px] text-sm bg-indigo-600 text-white rounded hover:bg-indigo-700">Retry</button>
+    </div>
+  );
+
+  if (conversations.length === 0) {
+    return (
+      <div className="bg-white rounded-lg shadow-md p-8 text-center text-gray-500">
+        <p className="font-medium text-gray-700 mb-1">No conversations yet</p>
+        <p className="text-sm">They'll appear here when customers reach out via your connected channels.</p>
+      </div>
+    );
+  }
 
   return (
-    <div className="bg-white rounded-lg shadow-md">
-      <div className="p-4 border-b">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-semibold">Conversations</h2>
-          <button onClick={handleRefresh} disabled={syncing} className="text-sm text-blue-500 hover:text-blue-700 disabled:opacity-50">
+    <div className="bg-white rounded-lg shadow-md overflow-hidden">
+      <div className="p-3 sm:p-4 border-b">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg sm:text-xl font-semibold">Conversations</h2>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={syncing}
+            className="text-sm text-blue-500 hover:text-blue-700 disabled:opacity-50 px-3 py-2 min-h-[36px] rounded hover:bg-blue-50"
+            aria-label="Refresh conversations"
+          >
             {syncing ? 'Refreshing...' : 'Refresh'}
           </button>
         </div>
-        <div className="mt-4 relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-          <input type="text" placeholder="Search conversations..." className="pl-10 pr-4 py-2 border rounded-lg w-full" />
+        <div className="mt-3 sm:mt-4 relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" aria-hidden="true" />
+          <input
+            type="search"
+            placeholder="Search conversations..."
+            aria-label="Search conversations"
+            className="pl-10 pr-4 py-2.5 min-h-[44px] border rounded-lg w-full"
+          />
         </div>
       </div>
       <ul>
         {conversations.map(convo => (
-          <li key={convo.id} onClick={() => navigate(`/inbox/conversations/${convo.id}`)} className="flex items-center p-4 border-b hover:bg-gray-50 cursor-pointer">
-            <div className="h-10 w-10 bg-gray-300 rounded-full mr-4 flex-shrink-0"></div>
+          <li
+            key={convo.id}
+            onClick={() => navigate(`/inbox/conversations/${convo.id}`)}
+            className="flex items-center p-3 sm:p-4 border-b last:border-b-0 hover:bg-gray-50 active:bg-gray-100 cursor-pointer gap-3 min-w-0"
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/inbox/conversations/${convo.id}`); } }}
+          >
+            <div className="h-10 w-10 sm:h-12 sm:w-12 bg-gray-300 rounded-full flex-shrink-0" aria-hidden="true" />
             <div className="flex-1 min-w-0">
-              <div className="flex items-center">
-                <p className="font-semibold truncate">{convo.customer?.name || 'Unknown Customer'}</p>
+              <div className="flex items-center gap-2 min-w-0">
+                <p className="font-semibold truncate min-w-0 flex-1">{convo.customer?.name || 'Unknown Customer'}</p>
                 {convo.channel && (
-                  <span className="ml-2 text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full flex-shrink-0">
+                  <span className="text-[10px] sm:text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full flex-shrink-0 whitespace-nowrap">
                     {convo.channel}
                   </span>
                 )}
                 {convo.ai_enabled !== undefined && (
-                  <span className={`ml-2 text-xs px-2 py-0.5 rounded-full flex-shrink-0 ${convo.ai_enabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                  <span className={`text-[10px] sm:text-xs px-2 py-0.5 rounded-full flex-shrink-0 whitespace-nowrap ${convo.ai_enabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
                     AI {convo.ai_enabled ? 'ON' : 'OFF'}
                   </span>
                 )}
               </div>
-              <p className="text-sm text-gray-500 truncate">{convo.lastMessage}</p>
+              <p className="text-sm text-gray-500 truncate mt-0.5">{convo.lastMessage}</p>
             </div>
-            <div className="text-xs text-gray-400 ml-4 text-right">
+            <div className="text-xs text-gray-400 flex-shrink-0 text-right whitespace-nowrap">
               <p>{convo.time}</p>
-              {convo.unreadCount > 0 && <span className="mt-1 inline-block h-2 w-2 bg-blue-500 rounded-full"></span>}
+              {convo.unreadCount > 0 && <span className="mt-1 inline-block h-2 w-2 bg-blue-500 rounded-full" aria-label={`${convo.unreadCount} unread`}></span>}
             </div>
           </li>
         ))}
@@ -353,8 +387,12 @@ function ConversationPage() {
     }
   }, [conversationId]);
 
+  // Polling fallback. The primary path is the Supabase realtime channel
+  // above which INSERTs each new message. The poll is a safety net for
+  // network blips / dropped realtime sessions. Interval is intentionally
+  // long (30s) so we don't hammer the gateway.
   useEffect(() => {
-    const interval = setInterval(refreshMessages, 5000);
+    const interval = setInterval(refreshMessages, 30000);
     return () => clearInterval(interval);
   }, [conversationId, refreshMessages]);
 
@@ -521,39 +559,54 @@ function ConversationPage() {
   if (!conversation) return <div>Conversation not found.</div>;
 
   return (
-    <div className="flex flex-col h-full bg-white rounded-lg shadow-md">
-      <div className="p-4 border-b flex items-center justify-between">
-        <div>
-          <h2 className="font-semibold">{conversation.customer?.name || 'Messenger Customer'}</h2>
-          <p className="text-sm text-gray-500">{conversation.customer?.external_customer_id || conversation.customer?.email || 'Messenger Customer'}</p>
+    <div className="flex flex-col h-full bg-white rounded-lg shadow-md overflow-hidden">
+      <div className="p-3 sm:p-4 border-b flex items-center justify-between gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <Link
+            to="/inbox/conversations"
+            className="md:hidden flex-shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-lg text-gray-600 hover:bg-gray-100"
+            aria-label="Back to conversations"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </Link>
+          <div className="min-w-0 flex-1">
+            <h2 className="font-semibold truncate">{conversation.customer?.name || 'Messenger Customer'}</h2>
+            <p className="text-sm text-gray-500 truncate">
+              {conversation.customer?.external_customer_id || conversation.customer?.email || 'Messenger Customer'}
+            </p>
+          </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 flex-shrink-0 flex-wrap justify-end">
           {(() => {
             const ch = String(conversation?.channel || "").trim().toLowerCase();
             return (
-              <span className={`text-xs px-2 py-1 rounded-full ${ch === 'email' ? 'bg-blue-100 text-blue-700' : ch === 'messenger' ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-500'}`}>
-                {ch === 'email' ? '📧 Email' : ch === 'messenger' ? '💬 Messenger' : ch || 'Unknown'}
+              <span className={`text-xs px-2 py-1 rounded-full whitespace-nowrap ${ch === 'email' ? 'bg-blue-100 text-blue-700' : ch === 'messenger' ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-500'}`}>
+                <span className="hidden sm:inline">{ch === 'email' ? '📧 Email' : ch === 'messenger' ? '💬 Messenger' : ch || 'Unknown'}</span>
+                <span className="sm:hidden">{ch === 'email' ? '📧' : ch === 'messenger' ? '💬' : '•'}</span>
               </span>
             );
           })()}
-          <span className={`text-xs px-2 py-1 rounded-full ${aiEnabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+          <span className={`hidden sm:inline-flex text-xs px-2 py-1 rounded-full whitespace-nowrap ${aiEnabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
             AI Auto Reply: {aiEnabled ? 'ON' : 'OFF'}
           </span>
           <button
             onClick={handleAiToggle}
             disabled={savingAi}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition disabled:opacity-50 ${aiEnabled ? 'bg-red-100 text-red-700 hover:bg-red-200' : 'bg-green-100 text-green-700 hover:bg-green-200'}`}
+            className={`min-h-[36px] px-3 py-1.5 rounded-full text-xs font-medium transition disabled:opacity-50 whitespace-nowrap ${aiEnabled ? 'bg-red-100 text-red-700 hover:bg-red-200' : 'bg-green-100 text-green-700 hover:bg-green-200'}`}
+            aria-label={aiEnabled ? 'Turn AI auto reply off' : 'Turn AI auto reply on'}
           >
             {savingAi ? 'Saving...' : aiEnabled ? 'Turn AI Off' : 'Turn AI On'}
           </button>
-          <Link to={`/inbox/details/${conversationId}`} className="text-sm text-blue-500">Details</Link>
+          <Link to={`/inbox/details/${conversationId}`} className="text-sm text-blue-500 hover:underline whitespace-nowrap min-h-[36px] inline-flex items-center">Details</Link>
         </div>
       </div>
-      <div className="flex-1 min-w-0 overflow-y-auto p-4 space-y-4">
+      <div className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-4 space-y-3 sm:space-y-4">
         {[...uniqueMessages].reverse().map(msg => (
           <div key={msg.id} className={`flex min-w-0 ${msg.direction === 'inbound' ? 'justify-start' : 'justify-end'}`}>
             <div
-              className={`msg-bubble max-w-xs lg:max-w-md min-w-0 p-3 rounded-2xl ${msg.direction === 'inbound' ? 'bg-gray-200' : pendingTempIds.has(msg.id) ? 'bg-orange-100' : 'bg-blue-500 text-white'}`}
+              className={`msg-bubble max-w-[85%] sm:max-w-xs md:max-w-md min-w-0 p-2.5 sm:p-3 rounded-2xl ${msg.direction === 'inbound' ? 'bg-gray-200 text-gray-900' : pendingTempIds.has(msg.id) ? 'bg-orange-100 text-gray-900' : 'bg-blue-500 text-white'}`}
             >
               <p className="msg-body">
                 {msg.text}
@@ -584,9 +637,9 @@ function ConversationPage() {
         {/* AI Draft Section (only shown when the user explicitly generates one
             without an existing pending suggestion). */}
         {pendingSuggestions.length === 0 && (aiLoading || aiDraft || aiError) && (
-          <div className="mt-4 p-4 border rounded-lg bg-indigo-50">
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="text-sm font-semibold text-indigo-800 flex items-center gap-2">
+          <div className="mt-4 p-3 sm:p-4 border rounded-lg bg-indigo-50 max-w-full min-w-0">
+            <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
+              <h3 className="text-sm font-semibold text-indigo-800 flex items-center gap-2 min-w-0">
                 {aiLoading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -600,7 +653,7 @@ function ConversationPage() {
                 )}
               </h3>
               {aiDraft && !aiLoading && (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs text-indigo-600">{Math.round((aiDraft.confidence || 0) * 100)}% confidence</span>
                   <span className="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">{aiDraft.intent || 'draft'}</span>
                 </div>
@@ -615,18 +668,18 @@ function ConversationPage() {
               <>
                 {editingDraft ? (
                   <textarea
-                    className="w-full p-2 border rounded-md text-sm mb-2 break-words [overflow-wrap:anywhere]"
+                    className="w-full p-2 border rounded-md text-sm mb-2 max-w-full"
                     rows={4}
                     value={editedDraft}
                     onChange={e => setEditedDraft(e.target.value)}
                   />
                 ) : (
-                  <div className="bg-white p-3 rounded-md text-sm mb-2 border whitespace-pre-wrap break-words [overflow-wrap:anywhere] [word-break:break-word] max-w-full min-w-0">
+                  <div className="msg-body bg-white p-3 rounded-md text-sm mb-2 border">
                     {aiDraft.reply}
                   </div>
                 )}
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   {editingDraft ? (
                     <>
                       <button
@@ -634,15 +687,16 @@ function ConversationPage() {
                           setEditingDraft(false);
                           setEditedDraft(aiDraft.reply || '');
                         }}
-                        className="text-xs px-3 py-1.5 bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
+                        className="text-xs px-3 py-2 min-h-[36px] bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
                       >
                         Cancel Edit
                       </button>
                       <button
                         onClick={handleApproveAndSend}
-                        className="text-xs px-3 py-1.5 bg-green-600 text-white rounded hover:bg-green-700"
+                        className="text-xs px-3 py-2 min-h-[36px] bg-green-600 text-white rounded hover:bg-green-700 inline-flex items-center gap-1"
                       >
-                        Approve & Send
+                        <Check className="h-3 w-3" />
+                        Approve &amp; Send
                       </button>
                     </>
                   ) : (
@@ -652,7 +706,7 @@ function ConversationPage() {
                           setEditingDraft(true);
                           setEditedDraft(aiDraft.reply || '');
                         }}
-                        className="text-xs px-3 py-1.5 bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 flex items-center gap-1"
+                        className="text-xs px-3 py-2 min-h-[36px] bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 inline-flex items-center gap-1"
                       >
                         <Edit3 className="h-3 w-3" />
                         Edit
@@ -660,17 +714,17 @@ function ConversationPage() {
                       <button
                         onClick={handleRegenerateAiReply}
                         disabled={aiLoading}
-                        className="text-xs px-3 py-1.5 bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 flex items-center gap-1 disabled:opacity-50"
+                        className="text-xs px-3 py-2 min-h-[36px] bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 inline-flex items-center gap-1 disabled:opacity-50"
                       >
                         <RefreshCw className={`h-3 w-3 ${aiLoading ? 'animate-spin' : ''}`} />
                         Regenerate
                       </button>
                       <button
                         onClick={handleApproveAndSend}
-                        className="text-xs px-3 py-1.5 bg-green-600 text-white rounded hover:bg-green-700 flex items-center gap-1"
+                        className="text-xs px-3 py-2 min-h-[36px] bg-green-600 text-white rounded hover:bg-green-700 inline-flex items-center gap-1"
                       >
                         <Check className="h-3 w-3" />
-                        Approve & Send
+                        Approve &amp; Send
                       </button>
                     </>
                   )}
@@ -681,7 +735,7 @@ function ConversationPage() {
             {!aiDraft && !aiLoading && !aiError && (
               <button
                 onClick={handleGenerateAiReply}
-                className="text-sm px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 flex items-center gap-2"
+                className="text-sm px-4 py-2.5 min-h-[44px] bg-indigo-600 text-white rounded hover:bg-indigo-700 inline-flex items-center gap-2"
               >
                 <Wand2 className="h-4 w-4" />
                 Generate AI Reply
@@ -690,19 +744,30 @@ function ConversationPage() {
           </div>
         )}
       </div>
-      <div className="p-4 border-t flex items-center">
-        <button className="mr-2 text-gray-500 hover:text-gray-700">
+      <div className="p-2.5 sm:p-4 border-t flex items-center gap-2 min-w-0">
+        <button
+          type="button"
+          className="flex-shrink-0 inline-flex items-center justify-center w-10 h-10 min-w-[44px] min-h-[44px] rounded-full text-gray-500 hover:text-gray-700 hover:bg-gray-100"
+          aria-label="Attach file"
+        >
           <Paperclip className="h-5 w-5" />
         </button>
         <input
           type="text"
           placeholder="Type a message..."
-          className="flex-1 px-4 py-2 border rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="flex-1 min-w-0 px-3 sm:px-4 py-2.5 min-h-[44px] border rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
           value={newMessage}
           onChange={e => setNewMessage(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleSendMessage())}
+          aria-label="Message"
         />
-        <button onClick={handleSendMessage} className="ml-2 text-blue-500 hover:text-blue-700 disabled:opacity-50" disabled={!newMessage.trim()}>
+        <button
+          type="button"
+          onClick={handleSendMessage}
+          className="flex-shrink-0 inline-flex items-center justify-center w-10 h-10 min-w-[44px] min-h-[44px] rounded-full text-blue-500 hover:text-blue-700 hover:bg-blue-50 disabled:opacity-50 disabled:hover:bg-transparent"
+          disabled={!newMessage.trim()}
+          aria-label="Send message"
+        >
           <Send className="h-5 w-5" />
         </button>
       </div>
@@ -724,75 +789,81 @@ function PendingAiSuggestionCard({ suggestion, onAccept, onReject, processing })
 
   return (
     <div className="flex justify-end min-w-0">
-      <div className="max-w-xs lg:max-w-md min-w-0 p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-gray-900">
-        <div className="flex items-center justify-between mb-1">
+      <div className="msg-bubble max-w-[90%] sm:max-w-md min-w-0 p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-gray-900">
+        <div className="flex items-center justify-between mb-1 gap-2 flex-wrap">
           <div className="flex items-center gap-1 text-xs font-semibold text-indigo-700">
             <Sparkles className="h-3 w-3" />
             AI SUGGESTION
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {confidence !== null && (
-              <span className="text-[10px] text-indigo-600">{confidence}% confidence</span>
+              <span className="text-[10px] text-indigo-600 whitespace-nowrap">{confidence}% confidence</span>
             )}
-            <span className="text-[10px] bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">
+            <span className="text-[10px] bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full whitespace-nowrap">
               {intentLabel}
             </span>
           </div>
         </div>
         {editing ? (
           <textarea
-            className="w-full p-2 border rounded-md text-sm mb-2 bg-white break-words [overflow-wrap:anywhere]"
+            className="w-full p-2 border rounded-md text-sm mb-2 bg-white max-w-full"
             rows={4}
             value={text}
             onChange={e => setText(e.target.value)}
+            aria-label="Edit AI suggestion"
           />
         ) : (
-          <p className="text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere] [word-break:break-word] mb-2 max-w-full min-w-0">{text}</p>
+          <p className="msg-body text-sm mb-2">{text}</p>
         )}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {editing ? (
             <>
               <button
+                type="button"
                 onClick={() => {
                   setEditing(false);
                   setText(suggestion.reply_text || suggestion.reply || '');
                 }}
                 disabled={processing}
-                className="text-xs px-2 py-1 bg-gray-200 text-gray-700 rounded hover:bg-gray-300 disabled:opacity-50"
+                className="text-xs px-3 py-2 min-h-[36px] bg-gray-200 text-gray-700 rounded hover:bg-gray-300 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={() => onAccept(suggestion, text)}
                 disabled={processing || !text.trim()}
-                className="text-xs px-2 py-1 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50 flex items-center gap-1"
+                className="text-xs px-3 py-2 min-h-[36px] bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50 inline-flex items-center gap-1"
               >
                 <Check className="h-3 w-3" />
-                Edit & Send
+                Edit &amp; Send
               </button>
             </>
           ) : (
             <>
               <button
+                type="button"
                 onClick={() => onAccept(suggestion)}
                 disabled={processing}
-                className="text-xs px-2 py-1 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50 flex items-center gap-1"
+                className="text-xs px-3 py-2 min-h-[36px] bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50 inline-flex items-center gap-1"
               >
                 <Check className="h-3 w-3" />
-                Accept & Send
+                Accept &amp; Send
               </button>
               <button
+                type="button"
                 onClick={() => setEditing(true)}
                 disabled={processing}
-                className="text-xs px-2 py-1 bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 disabled:opacity-50 flex items-center gap-1"
+                className="text-xs px-3 py-2 min-h-[36px] bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 disabled:opacity-50 inline-flex items-center gap-1"
               >
                 <Edit3 className="h-3 w-3" />
                 Edit
               </button>
               <button
+                type="button"
                 onClick={() => onReject(suggestion)}
                 disabled={processing}
-                className="text-xs px-2 py-1 bg-red-100 text-red-700 rounded hover:bg-red-200 disabled:opacity-50 flex items-center gap-1"
+                className="text-xs px-3 py-2 min-h-[36px] bg-red-100 text-red-700 rounded hover:bg-red-200 disabled:opacity-50 inline-flex items-center gap-1"
               >
                 <X className="h-3 w-3" />
                 Reject

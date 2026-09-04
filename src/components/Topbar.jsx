@@ -29,7 +29,7 @@ const Topbar = ({ onMenuClick }) => {
         <MenuIcon width={22} height={22} />
       </button>
 
-      <h1 className="page-title">{title}</h1>
+      <h1 className="page-title truncate min-w-0">{title}</h1>
 
       <div className="topbar-search">
         <span className="icon"><SearchIcon width={16} height={16} /></span>
@@ -41,15 +41,15 @@ const Topbar = ({ onMenuClick }) => {
         />
       </div>
 
-      <div className="flex items-center space-x-4">
-        <StatusIndicator />
+      <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
+        <span className="hidden sm:inline-flex"><StatusIndicator /></span>
         <button type="button" className="icon-btn" aria-label="Notifications">
           <BellIcon width={20} height={20} />
           <span className="bell-dot" />
         </button>
       </div>
 
-      <button type="button" className="topbar-profile" aria-label="Profile">
+      <button type="button" className="topbar-profile flex-shrink-0" aria-label="Profile">
         {user?.user_metadata?.avatar_url ? (
           <img src={user.user_metadata.avatar_url} alt={user.user_metadata.full_name || 'User'} />
         ) : (
@@ -58,10 +58,10 @@ const Topbar = ({ onMenuClick }) => {
             alt="User"
           />
         )}
-        <span className="text-sm font-medium ml-2 hidden sm:inline">
+        <span className="text-sm font-medium ml-2 hidden sm:inline truncate max-w-[160px]">
           {user?.user_metadata?.full_name || user?.email || 'User'}
         </span>
-        <ChevronDownIcon width={14} height={14} />
+        <span className="hidden sm:inline"><ChevronDownIcon width={14} height={14} /></span>
       </button>
     </header>
   );

@@ -210,7 +210,7 @@ const Channels = () => {
           <div key={channel.name} className="channel-card">
             <div className="channel-header">
               <div className="channel-icon"><channel.Icon width={24} height={24} /></div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="channel-title">{channel.name}</h3>
               </div>
             </div>
@@ -221,120 +221,6 @@ const Channels = () => {
           </div>
         ))}
       </div>
-
-      <style>{`
-        .channel-grid {
-          display: grid;
-          grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-          gap: 16px;
-        }
-        .channel-card {
-          background: #fff;
-          border: 1px solid #e5e7eb;
-          border-radius: 12px;
-          padding: 20px;
-          box-shadow: 0 1px 3px rgba(0,0,0,0.06);
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-        }
-        .channel-header {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-        }
-        .channel-icon {
-          width: 40px;
-          height: 40px;
-          border-radius: 10px;
-          background: #eef2ff;
-          color: #4f46e5;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
-        .channel-title {
-          margin: 0;
-          font-size: 16px;
-          font-weight: 600;
-          color: #111827;
-        }
-        .channel-subtitle {
-          margin: 0;
-          font-size: 13px;
-          color: #6b7280;
-        }
-        .channel-description {
-          margin: 0;
-          font-size: 14px;
-          color: #4b5563;
-          line-height: 1.45;
-        }
-        .channel-footer {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          flex-wrap: wrap;
-        }
-        .channel-status {
-          font-size: 13px;
-          font-weight: 500;
-        }
-        .status-connected {
-          color: #166534;
-        }
-        .status-disconnected {
-          color: #6b7280;
-        }
-        .status-coming-soon {
-          display: inline-block;
-          padding: 6px 12px;
-          border-radius: 999px;
-          background: #f3f4f6;
-          color: #6b7280;
-          font-size: 12px;
-          font-weight: 600;
-        }
-        .channel-error {
-          width: 100%;
-          color: #dc2626;
-          font-size: 13px;
-        }
-        .channel-actions {
-          display: flex;
-          gap: 8px;
-        }
-        .btn {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          padding: 8px 14px;
-          border-radius: 8px;
-          font-size: 13px;
-          font-weight: 600;
-          border: none;
-          cursor: pointer;
-        }
-        .btn-primary {
-          background: #4f46e5;
-          color: #fff;
-        }
-        .btn-primary:hover {
-          background: #4338ca;
-        }
-        .btn-primary:disabled {
-          opacity: 0.7;
-          cursor: not-allowed;
-        }
-        .btn-danger {
-          background: #dc2626;
-          color: #fff;
-        }
-        .btn-danger:hover {
-          background: #b91c1c;
-        }
-      `}</style>
     </div>
   );
 };
