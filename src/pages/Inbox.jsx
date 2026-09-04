@@ -549,11 +549,15 @@ function ConversationPage() {
           <Link to={`/inbox/details/${conversationId}`} className="text-sm text-blue-500">Details</Link>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className="flex-1 min-w-0 overflow-y-auto p-4 space-y-4">
         {[...uniqueMessages].reverse().map(msg => (
-          <div key={msg.id} className={`flex ${msg.direction === 'inbound' ? 'justify-start' : 'justify-end'}`}>
-            <div className={`max-w-xs lg:max-w-md p-3 rounded-2xl ${msg.direction === 'inbound' ? 'bg-gray-200' : pendingTempIds.has(msg.id) ? 'bg-orange-100' : 'bg-blue-500 text-white'}`}>
-              <p>{msg.text}</p>
+          <div key={msg.id} className={`flex min-w-0 ${msg.direction === 'inbound' ? 'justify-start' : 'justify-end'}`}>
+            <div
+              className={`msg-bubble max-w-xs lg:max-w-md min-w-0 p-3 rounded-2xl ${msg.direction === 'inbound' ? 'bg-gray-200' : pendingTempIds.has(msg.id) ? 'bg-orange-100' : 'bg-blue-500 text-white'}`}
+            >
+              <p className="msg-body">
+                {msg.text}
+              </p>
               {pendingTempIds.has(msg.id) && (
                 <span className="text-xs opacity-70">Sending...</span>
               )}
@@ -611,13 +615,13 @@ function ConversationPage() {
               <>
                 {editingDraft ? (
                   <textarea
-                    className="w-full p-2 border rounded-md text-sm mb-2"
+                    className="w-full p-2 border rounded-md text-sm mb-2 break-words [overflow-wrap:anywhere]"
                     rows={4}
                     value={editedDraft}
                     onChange={e => setEditedDraft(e.target.value)}
                   />
                 ) : (
-                  <div className="bg-white p-3 rounded-md text-sm mb-2 border">
+                  <div className="bg-white p-3 rounded-md text-sm mb-2 border whitespace-pre-wrap break-words [overflow-wrap:anywhere] [word-break:break-word] max-w-full min-w-0">
                     {aiDraft.reply}
                   </div>
                 )}
@@ -719,8 +723,8 @@ function PendingAiSuggestionCard({ suggestion, onAccept, onReject, processing })
   const confidence = typeof suggestion.confidence === 'number' ? Math.round(suggestion.confidence * 100) : null;
 
   return (
-    <div className="flex justify-end">
-      <div className="max-w-xs lg:max-w-md p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-gray-900">
+    <div className="flex justify-end min-w-0">
+      <div className="max-w-xs lg:max-w-md min-w-0 p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-gray-900">
         <div className="flex items-center justify-between mb-1">
           <div className="flex items-center gap-1 text-xs font-semibold text-indigo-700">
             <Sparkles className="h-3 w-3" />
@@ -737,13 +741,13 @@ function PendingAiSuggestionCard({ suggestion, onAccept, onReject, processing })
         </div>
         {editing ? (
           <textarea
-            className="w-full p-2 border rounded-md text-sm mb-2 bg-white"
+            className="w-full p-2 border rounded-md text-sm mb-2 bg-white break-words [overflow-wrap:anywhere]"
             rows={4}
             value={text}
             onChange={e => setText(e.target.value)}
           />
         ) : (
-          <p className="text-sm whitespace-pre-wrap mb-2">{text}</p>
+          <p className="text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere] [word-break:break-word] mb-2 max-w-full min-w-0">{text}</p>
         )}
         <div className="flex items-center gap-2">
           {editing ? (

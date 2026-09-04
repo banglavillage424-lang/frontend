@@ -211,3 +211,22 @@ input:checked + .slider:before { transform: translateX(20px); }
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
+/* ===== Inbox message bubbles =====
+   Force long, unbroken content (URLs, tracking strings, base64 blobs,
+   long email-headers, etc.) to wrap inside the bubble instead of
+   overflowing the conversation column. Used together with the
+   `min-w-0` Tailwind utilities on the flex ancestors. */
+.msg-bubble {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.msg-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+  min-width: 0;
+}
+
