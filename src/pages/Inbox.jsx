@@ -4,6 +4,7 @@ import {
   getConversations,
   getConversation,
   getMessages,
+  getCustomer,
   sendMessengerMessage,
   sendChannelMessage,
   replyToEmail,
@@ -14,7 +15,23 @@ import {
   rejectAiReply,
 } from '../api/api';
 import { supabase, useAuth } from '../contexts/AuthContext';
+
+
 import { Search, Paperclip, Send, Mail, Loader2, RefreshCw, Check, X, Edit3, Wand2, Sparkles } from 'lucide-react';
+
+function normalizeChannel(channel) {
+  if (!channel) return '';
+  const map = {
+    messenger: 'Messenger',
+    email: 'Email',
+    whatsapp: 'WhatsApp',
+    instagram: 'Instagram',
+    sms: 'SMS',
+    webchat: 'Webchat',
+    telegram: 'Telegram',
+  };
+  return map[String(channel).toLowerCase()] || String(channel);
+}
 
 function Inbox() {
   return (
@@ -35,6 +52,22 @@ function ConversationListPage() {
   const [syncing, setSyncing] = useState(false);
   const navigate = useNavigate();
   const mountedRef = useRef(true);
+
+  const [searchTerm, setSearchTerm] = useState('');
+  const clearSearch = () => setSearchTerm('');
+
+  const filteredConversations = useMemo(() => {
+    if (!searchTerm.trim()) return conversations;
+    const term = searchTerm.toLowerCase().trim();
+    return conversations.filter(c => {
+      const name = (c.customer?.name || '').toLowerCase();
+      const email = (c.customer?.email || '').toLowerCase();
+      const lastMsg = (c.lastMessage || '').toLowerCase();
+      const channel = (c.channel || '').toLowerCase();
+      const display = (c.channelDisplay || normalizeChannel(c.channel) || '').toLowerCase();
+      return name.includes(term) || email.includes(term) || lastMsg.includes(term) || channel.includes(term) || display.includes(term);
+        }).subscribe();
+  }, [conversations, searchTerm]);
 
   const loadConversations = useCallback(async () => {
     try {
@@ -105,17 +138,17 @@ function ConversationListPage() {
           setConversations(prev => {
             if (prev.some(c => c.id === payload.new.id)) return prev;
             return [payload.new, ...prev];
-          });
+        }).subscribe();
         } else if (payload.eventType === 'UPDATE') {
           setConversations(prev => prev.map(c => c.id === payload.new.id ? payload.new : c));
         }
       })
-      .subscribe();
+
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [user?.id]);
+  }, [user ? user.id : undefined]);
 
   if (loading) return <div className="flex items-center justify-center h-64 text-gray-500">Loading conversations...</div>;
   if (error) return (
@@ -155,12 +188,15 @@ function ConversationListPage() {
             type="search"
             placeholder="Search conversations..."
             aria-label="Search conversations"
+            onChange={e => setSearchTerm(e.target.value)}
+            value={searchTerm}
             className="pl-10 pr-4 py-2.5 min-h-[44px] border rounded-lg w-full"
           />
+          {searchTerm && <button onClick={clearSearch} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"><X className="h-4 w-4" /></button>}
         </div>
       </div>
       <ul>
-        {conversations.map(convo => (
+        {filteredConversations.map(convo => (
           <li
             key={convo.id}
             onClick={() => navigate(`/inbox/conversations/${convo.id}`)}
@@ -175,7 +211,7 @@ function ConversationListPage() {
                 <p className="font-semibold truncate min-w-0 flex-1">{convo.customer?.name || 'Unknown Customer'}</p>
                 {convo.channel && (
                   <span className="text-[10px] sm:text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full flex-shrink-0 whitespace-nowrap">
-                    {convo.channel}
+                    {normalizeChannel(convo.channel)}
                   </span>
                 )}
                 {convo.ai_enabled !== undefined && (
@@ -198,6 +234,17 @@ function ConversationListPage() {
 }
 
 function ConversationPage() {
+  const getMessageKey = (msg) => {
+    if (!msg) return null;
+    return (
+      msg.id ||
+      msg.externalId ||
+      msg.external_message_id ||
+      msg.gmailMessageId ||
+      msg.timestamp + "|" + msg.sender
+    );
+  };
+
   const { conversationId } = useParams();
   const { user } = useAuth();
   const [messages, setMessages] = useState([]);
@@ -222,11 +269,11 @@ function ConversationPage() {
   const uniqueMessages = useMemo(() => {
     const seen = new Set();
     return messages.filter(msg => {
-      const key = msg.id || msg.externalId || msg.gmailMessageId || `${msg.timestamp}|${msg.sender}`;
+      const key = getMessageKey(msg);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
-    });
+        }).subscribe();
   }, [messages]);
 
   const sendChannelMessageSafe = async (channel, conversationId, text) => {
@@ -238,7 +285,7 @@ function ConversationPage() {
         subject: 'Re: Support Request',
         text,
         conversationId,
-      });
+        }).subscribe();
     }
     if (normalizedChannel === 'messenger') {
       return sendMessengerMessage({ conversationId, text });
@@ -318,16 +365,21 @@ function ConversationPage() {
         filter: `conversation_id=eq.${conversationId}`,
        }, (payload) => {
          const newMsg = payload.new;
-         const dedupKey = newMsg.id || newMsg.externalId || newMsg.external_message_id || newMsg.gmailMessageId;
-         setMessages(prev => {
-           if (prev.some(m => {
-             const k = m.id || m.externalId || m.external_message_id || m.gmailMessageId;
-             return k === dedupKey;
-           })) return prev;
-           return [...prev, newMsg];
-         });
-       })
-      .subscribe();
+          const normalized = {
+            ...newMsg,
+            externalId: newMsg.externalId || newMsg.external_message_id || newMsg.gmailMessageId,
+          };
+          const dedupKey = getMessageKey(normalized);
+          setMessages(prev => {
+            if (prev.some(m => {
+              const k = getMessageKey(m);
+              return k === dedupKey;
+            })) return prev;
+            return [...prev, newMsg];
+          });
+        }).subscribe();
+
+
 
     const aiChannel = supabase
       .channel(`ai-replies-${conversationId}`)
@@ -363,13 +415,13 @@ function ConversationPage() {
           });
         }
       })
-      .subscribe();
+
 
     return () => {
       supabase.removeChannel(msgChannel);
       supabase.removeChannel(aiChannel);
     };
-  }, [user?.id, conversationId]);
+  }, [user ? user.id : undefined, conversationId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -378,15 +430,34 @@ function ConversationPage() {
   const refreshMessages = useCallback(async () => {
     try {
       const msgs = await getMessages(conversationId);
-      // Deduplicate messages by ID or external ID to prevent duplicates
+      // Deduplicate server messages
       const seen = new Set();
       const deduped = (msgs || []).filter(msg => {
-        const key = msg.id || msg.externalId || msg.external_message_id || msg.gmailMessageId;
+         const key = getMessageKey(msg);
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
       });
-      setMessages(deduped);
+      
+      // Merge with existing state to avoid race conditions where realtime
+      // added a message that hasn't replicated to the polling query yet.
+      setMessages(prev => {
+        const existingKeys = new Set();
+        const merged = [...deduped];
+
+        for (const m of deduped) {
+          const key = getMessageKey(m);
+          if (key) existingKeys.add(key);
+        }
+
+        const optimistic = prev.filter(m => {
+          const key = getMessageKey(m);
+          const isOptimistic = key && key.startsWith('temp-');
+          return isOptimistic && !existingKeys.has(key);
+        });
+
+        return [...merged, ...optimistic];
+      });
       setPendingTempIds(new Set());
     } catch (e) {
       console.error('Failed to refresh messages:', e);
@@ -538,7 +609,7 @@ function ConversationPage() {
           const next = new Set(prev);
           next.delete(tempId);
           return next;
-        });
+        }).subscribe();
         return;
       }
 
@@ -547,7 +618,7 @@ function ConversationPage() {
         const next = new Set(prev);
         next.delete(tempId);
         return next;
-      });
+        }).subscribe();
       await refreshMessages();
     } catch (e) {
       setError(e.message || "Failed to send message. Please try again.");
@@ -556,7 +627,7 @@ function ConversationPage() {
         const next = new Set(prev);
         next.delete(tempId);
         return next;
-      });
+        }).subscribe();
     }
   };
 
@@ -586,11 +657,18 @@ function ConversationPage() {
         </div>
         <div className="flex items-center gap-2 flex-shrink-0 flex-wrap justify-end">
           {(() => {
-            const ch = String(conversation?.channel || "").trim().toLowerCase();
+            const ch = normalizeChannel(conversation?.channel);
             return (
-              <span className={`text-xs px-2 py-1 rounded-full whitespace-nowrap ${ch === 'email' ? 'bg-blue-100 text-blue-700' : ch === 'messenger' ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-500'}`}>
-                <span className="hidden sm:inline">{ch === 'email' ? '📧 Email' : ch === 'messenger' ? '💬 Messenger' : ch || 'Unknown'}</span>
-                <span className="sm:hidden">{ch === 'email' ? '📧' : ch === 'messenger' ? '💬' : '•'}</span>
+              <span className={`text-xs px-2 py-1 rounded-full whitespace-nowrap ${
+                ch === 'Gmail' ? 'bg-blue-100 text-blue-700' :
+                ch === 'Messenger' ? 'bg-purple-100 text-purple-700' :
+                ch === 'WhatsApp' ? 'bg-green-100 text-green-700' :
+                ch === 'Instagram' ? 'bg-pink-100 text-pink-700' :
+                ch === 'Telegram' ? 'bg-sky-100 text-sky-700' :
+                ch === 'SMS' ? 'bg-orange-100 text-orange-700' :
+                'bg-gray-100 text-gray-500'
+              }`}>
+                {ch}
               </span>
             );
           })()}
@@ -936,3 +1014,8 @@ function CustomerDetailsPage() {
 }
 
 export default Inbox;
+
+
+
+
+
