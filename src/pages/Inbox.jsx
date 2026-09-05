@@ -266,6 +266,7 @@ function ConversationPage() {
   const [pendingSuggestions, setPendingSuggestions] = useState([]);
   const [processingSuggestionId, setProcessingSuggestionId] = useState(null);
   const messagesEndRef = useRef(null);
+  const refreshingRef = useRef(false);
 
   const uniqueMessages = useMemo(() => {
     const seen = new Set();
@@ -430,9 +431,10 @@ function ConversationPage() {
   }, [messages, pendingSuggestions]);
 
   const refreshMessages = useCallback(async () => {
+    if (!conversationId || refreshingRef.current) return;
+    refreshingRef.current = true;
     try {
       const msgs = await getMessages(conversationId);
-      // Deduplicate server messages
       const seen = new Set();
       const deduped = (msgs || []).filter(msg => {
          const key = getMessageKey(msg);
@@ -441,37 +443,62 @@ function ConversationPage() {
         return true;
       });
       
-      // Merge with existing state to avoid race conditions where realtime
-      // added a message that hasn't replicated to the polling query yet.
       setMessages(prev => {
         const existingKeys = new Set();
-        const merged = [...deduped];
+        const merged = [...prev];
 
-        for (const m of deduped) {
+        for (const m of prev) {
           const key = getMessageKey(m);
           if (key) existingKeys.add(key);
         }
 
-        const optimistic = prev.filter(m => {
+        for (const m of deduped) {
+          const key = getMessageKey(m);
+          if (key && !existingKeys.has(key)) {
+            merged.push(m);
+            existingKeys.add(key);
+          }
+        }
+
+        const optimistic = merged.filter(m => {
           const key = getMessageKey(m);
           const isOptimistic = key && key.startsWith('temp-');
-          return isOptimistic && !existingKeys.has(key);
+          return isOptimistic;
         });
 
-        return [...merged, ...optimistic];
+        const confirmed = merged.filter(m => {
+          const key = getMessageKey(m);
+          const isOptimistic = key && key.startsWith('temp-');
+          return !isOptimistic;
+        });
+
+        const finalMessages = [...confirmed, ...optimistic];
+        finalMessages.sort((a, b) => {
+          const ta = new Date(a.timestamp || 0).getTime();
+          const tb = new Date(b.timestamp || 0).getTime();
+          return ta - tb;
+        });
+
+        return finalMessages;
       });
       setPendingTempIds(new Set());
     } catch (e) {
       console.error('Failed to refresh messages:', e);
+    } finally {
+      refreshingRef.current = false;
     }
   }, [conversationId]);
 
   // Polling fallback. The primary path is the Supabase realtime channel
   // above which INSERTs each new message. The poll is a safety net for
-  // network blips / dropped realtime sessions. Interval is intentionally
-  // long (30s) so we don't hammer the gateway.
+  // network blips / dropped realtime sessions. Interval is 1s so missed
+  // realtime events are recovered quickly without hammering the gateway.
   useEffect(() => {
-    const interval = setInterval(refreshMessages, 30000);
+    const interval = setInterval(() => {
+      if (!refreshingRef.current) {
+        refreshMessages();
+      }
+    }, 1000);
     return () => clearInterval(interval);
   }, [conversationId, refreshMessages]);
 
