@@ -267,6 +267,7 @@ function ConversationPage() {
   const [processingSuggestionId, setProcessingSuggestionId] = useState(null);
   const messagesEndRef = useRef(null);
   const refreshingRef = useRef(false);
+  const loadedConversationIdRef = useRef(null);
 
   const uniqueMessages = useMemo(() => {
     const seen = new Set();
@@ -334,24 +335,67 @@ function ConversationPage() {
   useEffect(() => {
     const fetchConversation = async () => {
       if (!conversationId) return;
-      try {
+      const isInitialLoad = loadedConversationIdRef.current !== conversationId;
+
+      if (isInitialLoad) {
         setLoading(true);
+      }
+
+      try {
         const [convo, msgs] = await Promise.all([
           getConversation(conversationId),
           getMessages(conversationId),
         ]);
+
         setConversation(convo);
-        setMessages(msgs || []);
+
+        if (isInitialLoad) {
+          setMessages(msgs || []);
+          loadedConversationIdRef.current = conversationId;
+        } else {
+          // Merge: keep existing messages, add only new ones from server.
+          // This protects against blanking if the effect re-runs or
+          // background sync fetches while the user is typing/viewing.
+          setMessages(prev => {
+            const existingKeys = new Set();
+            for (const m of prev) {
+              const key = getMessageKey(m);
+              if (key) existingKeys.add(key);
+            }
+
+            const additions = (msgs || []).filter(m => {
+              const key = getMessageKey(m);
+              return key && !existingKeys.has(key);
+            });
+
+            if (additions.length === 0) return prev;
+
+            const merged = [...prev, ...additions];
+            merged.sort((a, b) => {
+              const ta = new Date(a.timestamp || 0).getTime();
+              const tb = new Date(b.timestamp || 0).getTime();
+              return ta - tb;
+            });
+            return merged;
+          });
+        }
+
         setPendingTempIds(new Set());
-        // Load existing pending AI suggestions so they show up the
-        // moment the user opens the conversation (not just on realtime).
         await loadPendingSuggestions();
+        setError(null);
       } catch (e) {
-        setError(e.message);
+        if (isInitialLoad) {
+          setError(e.message);
+        } else {
+          console.error('Background conversation refresh failed:', e);
+        }
       } finally {
-        setLoading(false);
+        if (isInitialLoad) {
+          setLoading(false);
+        }
       }
     };
+
     fetchConversation();
   }, [conversationId, loadPendingSuggestions]);
 
