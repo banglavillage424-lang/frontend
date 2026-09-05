@@ -19,6 +19,51 @@ import { supabase, useAuth } from '../contexts/AuthContext';
 
 import { Search, Paperclip, Send, Mail, Loader2, RefreshCw, Check, X, Edit3, Wand2, Sparkles } from 'lucide-react';
 
+class ChatErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error, info) {
+    console.error('[CHAT_RENDER_ERROR]', {
+      conversationId: this.props.conversationId,
+      error: error.message,
+      stack: error.stack,
+      componentStack: info.componentStack,
+    });
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex flex-col h-full bg-white rounded-lg shadow-md overflow-hidden">
+          <div className="p-3 sm:p-4 border-b">
+            <h2 className="font-semibold truncate">Conversation</h2>
+          </div>
+          <div className="flex-1 flex items-center justify-center p-4">
+            <div className="text-center">
+              <p className="text-red-600 font-medium mb-2">Something went wrong</p>
+              <p className="text-sm text-gray-500 mb-4">The chat encountered an error, but your messages are preserved.</p>
+              <button
+                onClick={() => this.setState({ hasError: false, error: null })}
+                className="text-sm px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700"
+              >
+                Try to recover
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function normalizeChannel(channel) {
   if (!channel) return '';
   const map = {
@@ -246,6 +291,18 @@ function ConversationPage() {
     );
   };
 
+  const safeMsg = (raw) => {
+    if (!raw || typeof raw !== 'object') return null;
+    const id = raw.id || raw.externalId || raw.external_message_id || raw.gmailMessageId;
+    if (!id) return null;
+    const text = typeof raw.text === 'string' ? raw.text : '';
+    const direction = raw.direction === 'outbound' ? 'outbound' : 'inbound';
+    const timestamp = typeof raw.timestamp === 'string' && !isNaN(Date.parse(raw.timestamp))
+      ? raw.timestamp
+      : new Date().toISOString();
+    return { ...raw, id, text, direction, timestamp };
+  };
+
   const { conversationId } = useParams();
   const { user } = useAuth();
   const [messages, setMessages] = useState([]);
@@ -261,23 +318,45 @@ function ConversationPage() {
   const [editedDraft, setEditedDraft] = useState("");
   const [aiEnabled, setAiEnabled] = useState(false);
   const [savingAi, setSavingAi] = useState(false);
-  // Pending AI suggestions for this conversation. Each suggestion is
-  // a row from ai_replies with status='pending_approval'.
   const [pendingSuggestions, setPendingSuggestions] = useState([]);
   const [processingSuggestionId, setProcessingSuggestionId] = useState(null);
   const messagesEndRef = useRef(null);
   const refreshingRef = useRef(false);
   const loadedConversationIdRef = useRef(null);
+  const pollVersionRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const uniqueMessages = useMemo(() => {
     const seen = new Set();
-    return messages.filter(msg => {
+    const valid = [];
+    for (const raw of messages) {
+      const msg = safeMsg(raw);
+      if (!msg) continue;
       const key = getMessageKey(msg);
-      if (seen.has(key)) return false;
+      if (!key || seen.has(key)) continue;
       seen.add(key);
-      return true;
-    });
+      valid.push(msg);
+    }
+    return valid;
   }, [messages]);
+
+  useEffect(() => {
+    console.log('[CONVERSATION_TRACE]', {
+      conversationId,
+      messageCount: messages.length,
+      hasConversation: !!conversation,
+      loading,
+      error,
+      uniqueCount: uniqueMessages.length,
+    });
+  }, [conversationId, messages.length, !!conversation, loading, error, uniqueMessages.length]);
 
   const sendChannelMessageSafe = async (channel, conversationId, text) => {
     const normalizedChannel = String(channel || "").trim().toLowerCase();
@@ -350,20 +429,20 @@ function ConversationPage() {
         setConversation(convo);
 
         if (isInitialLoad) {
-          setMessages(msgs || []);
+          const normalized = (Array.isArray(msgs) ? msgs : []).map(safeMsg).filter(Boolean);
+          setMessages(normalized);
           loadedConversationIdRef.current = conversationId;
         } else {
-          // Merge: keep existing messages, add only new ones from server.
-          // This protects against blanking if the effect re-runs or
-          // background sync fetches while the user is typing/viewing.
           setMessages(prev => {
             const existingKeys = new Set();
             for (const m of prev) {
-              const key = getMessageKey(m);
+              const msg = safeMsg(m);
+              if (!msg) continue;
+              const key = getMessageKey(msg);
               if (key) existingKeys.add(key);
             }
 
-            const additions = (msgs || []).filter(m => {
+            const additions = (Array.isArray(msgs) ? msgs : []).map(safeMsg).filter(Boolean).filter(m => {
               const key = getMessageKey(m);
               return key && !existingKeys.has(key);
             });
@@ -387,7 +466,7 @@ function ConversationPage() {
         if (isInitialLoad) {
           setError(e.message);
         } else {
-          console.error('Background conversation refresh failed:', e);
+          console.error('[CHAT_REFRESH] Background conversation refresh failed:', e);
         }
       } finally {
         if (isInitialLoad) {
@@ -409,23 +488,27 @@ function ConversationPage() {
         schema: 'public',
         table: 'messages',
         filter: `conversation_id=eq.${conversationId}`,
-       }, (payload) => {
-         const newMsg = payload.new;
-          const normalized = {
-            ...newMsg,
-            externalId: newMsg.externalId || newMsg.external_message_id || newMsg.gmailMessageId,
-          };
-          const dedupKey = getMessageKey(normalized);
-          setMessages(prev => {
-            if (prev.some(m => {
-              const k = getMessageKey(m);
-              return k === dedupKey;
-            })) return prev;
-            return [...prev, newMsg];
-          });
-        }).subscribe();
-
-
+      }, (payload) => {
+        const raw = payload.new;
+        if (!raw || typeof raw !== 'object') return;
+        const newMsg = safeMsg(raw);
+        if (!newMsg) return;
+        const normalized = {
+          ...newMsg,
+          externalId: newMsg.externalId || newMsg.external_message_id || newMsg.gmailMessageId,
+        };
+        const dedupKey = getMessageKey(normalized);
+        if (!dedupKey) return;
+        console.log('[CHAT_REALTIME] message inserted', { conversationId, messageId: dedupKey });
+        setMessages(prev => {
+          if (prev.some(m => {
+            const k = getMessageKey(safeMsg(m));
+            return k === dedupKey;
+          })) return prev;
+          return [...prev, newMsg];
+        });
+      })
+      .subscribe();
 
     const aiChannel = supabase
       .channel(`ai-replies-${conversationId}`)
@@ -448,7 +531,6 @@ function ConversationPage() {
         table: 'ai_replies',
         filter: `conversation_id=eq.${conversationId}`,
       }, (payload) => {
-        // If a row transitioned out of pending_approval, remove it.
         if (payload.new && payload.new.status !== 'pending_approval') {
           setPendingSuggestions(prev => prev.filter(s => s.id !== payload.new.id));
         } else if (payload.new && payload.new.status === 'pending_approval') {
@@ -463,7 +545,6 @@ function ConversationPage() {
       })
       .subscribe();
 
-
     return () => {
       supabase.removeChannel(msgChannel);
       supabase.removeChannel(aiChannel);
@@ -475,24 +556,33 @@ function ConversationPage() {
   }, [messages, pendingSuggestions]);
 
   const refreshMessages = useCallback(async () => {
-    if (!conversationId || refreshingRef.current) return;
+    if (!conversationId || refreshingRef.current || !mountedRef.current) return;
+    const version = ++pollVersionRef.current;
     refreshingRef.current = true;
     try {
       const msgs = await getMessages(conversationId);
+      if (!mountedRef.current) return;
+      if (version !== pollVersionRef.current) {
+        console.log('[CHAT_REFRESH] stale poll response ignored', { conversationId, version });
+        return;
+      }
+      const validServer = (Array.isArray(msgs) ? msgs : []).map(safeMsg).filter(Boolean);
       const seen = new Set();
-      const deduped = (msgs || []).filter(msg => {
-         const key = getMessageKey(msg);
+      const deduped = validServer.filter(msg => {
+        const key = getMessageKey(msg);
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
       });
-      
+
       setMessages(prev => {
         const existingKeys = new Set();
         const merged = [...prev];
 
         for (const m of prev) {
-          const key = getMessageKey(m);
+          const msg = safeMsg(m);
+          if (!msg) continue;
+          const key = getMessageKey(msg);
           if (key) existingKeys.add(key);
         }
 
@@ -505,13 +595,17 @@ function ConversationPage() {
         }
 
         const optimistic = merged.filter(m => {
-          const key = getMessageKey(m);
+          const msg = safeMsg(m);
+          if (!msg) return false;
+          const key = getMessageKey(msg);
           const isOptimistic = key && key.startsWith('temp-');
           return isOptimistic;
         });
 
         const confirmed = merged.filter(m => {
-          const key = getMessageKey(m);
+          const msg = safeMsg(m);
+          if (!msg) return false;
+          const key = getMessageKey(msg);
           const isOptimistic = key && key.startsWith('temp-');
           return !isOptimistic;
         });
@@ -527,9 +621,13 @@ function ConversationPage() {
       });
       setPendingTempIds(new Set());
     } catch (e) {
-      console.error('Failed to refresh messages:', e);
+      if (mountedRef.current) {
+        console.error('[CHAT_REFRESH] Failed to refresh messages:', e);
+      }
     } finally {
-      refreshingRef.current = false;
+      if (mountedRef.current) {
+        refreshingRef.current = false;
+      }
     }
   }, [conversationId]);
 
@@ -709,7 +807,8 @@ function ConversationPage() {
   if (!conversation) return <div>Conversation not found.</div>;
 
   return (
-    <div className="flex flex-col h-full bg-white rounded-lg shadow-md overflow-hidden">
+    <ChatErrorBoundary conversationId={conversationId}>
+      <div className="flex flex-col h-full bg-white rounded-lg shadow-md overflow-hidden">
       <div className="p-3 sm:p-4 border-b flex items-center justify-between gap-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <Link
@@ -760,23 +859,34 @@ function ConversationPage() {
         </div>
       </div>
       <div className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-4 space-y-3 sm:space-y-4">
-        {[...uniqueMessages].reverse().map(msg => (
-          <div key={msg.id} className={`flex min-w-0 ${msg.direction === 'inbound' ? 'justify-start' : 'justify-end'}`}>
-            <div
-              className={`msg-bubble max-w-[85%] sm:max-w-xs md:max-w-md min-w-0 p-2.5 sm:p-3 rounded-2xl ${msg.direction === 'inbound' ? 'bg-gray-200 text-gray-900' : pendingTempIds.has(msg.id) ? 'bg-orange-100 text-gray-900' : 'bg-blue-500 text-white'}`}
-            >
-              <p className="msg-body">
-                {msg.text}
-              </p>
-              {pendingTempIds.has(msg.id) && (
-                <span className="text-xs opacity-70">Sending...</span>
-              )}
-              <p className={`text-xs mt-1 ${msg.direction === 'inbound' ? 'text-gray-500' : 'text-blue-100'} ${msg.direction === 'inbound' ? 'text-left' : 'text-right'}`}>
-                {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </p>
+        {[...uniqueMessages].reverse().map(msg => {
+          const safe = safeMsg(msg);
+          if (!safe) return null;
+          const timeStr = (() => {
+            try {
+              return new Date(safe.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            } catch {
+              return '';
+            }
+          })();
+          return (
+            <div key={safe.id} className={`flex min-w-0 ${safe.direction === 'inbound' ? 'justify-start' : 'justify-end'}`}>
+              <div
+                className={`msg-bubble max-w-[85%] sm:max-w-xs md:max-w-md min-w-0 p-2.5 sm:p-3 rounded-2xl ${safe.direction === 'inbound' ? 'bg-gray-200 text-gray-900' : pendingTempIds.has(safe.id) ? 'bg-orange-100 text-gray-900' : 'bg-blue-500 text-white'}`}
+              >
+                <p className="msg-body">
+                  {safe.text}
+                </p>
+                {pendingTempIds.has(safe.id) && (
+                  <span className="text-xs opacity-70">Sending...</span>
+                )}
+                <p className={`text-xs mt-1 ${safe.direction === 'inbound' ? 'text-gray-500' : 'text-blue-100'} ${safe.direction === 'inbound' ? 'text-left' : 'text-right'}`}>
+                  {timeStr}
+                </p>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
 
         {/* Pending AI Suggestions - rendered as part of the conversation */}
         {pendingSuggestions.map(suggestion => (
@@ -929,6 +1039,7 @@ function ConversationPage() {
         </button>
       </div>
     </div>
+    </ChatErrorBoundary>
   );
 }
 
