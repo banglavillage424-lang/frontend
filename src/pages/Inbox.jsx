@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+﻿import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Routes, Route, Link, useNavigate, useParams, Navigate } from 'react-router-dom';
 import {
   getConversations,
@@ -280,6 +280,7 @@ function ConversationListPage() {
 }
 
 function ConversationPage() {
+  console.log('[CHAT_LIFECYCLE] ConversationPage mounted', { conversationId });
   const getMessageKey = (msg) => {
     if (!msg) return null;
     return (
@@ -303,7 +304,6 @@ function ConversationPage() {
     return { ...raw, id, text, direction, timestamp };
   };
 
-  const { conversationId } = useParams();
   const { user } = useAuth();
   const [messages, setMessages] = useState([]);
   const [conversation, setConversation] = useState(null);
@@ -330,8 +330,9 @@ function ConversationPage() {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      console.log('[CHAT_LIFECYCLE] ConversationPage unmounted', { conversationId });
     };
-  }, []);
+  }, [conversationId]);
 
   const uniqueMessages = useMemo(() => {
     const seen = new Set();
@@ -357,6 +358,24 @@ function ConversationPage() {
       uniqueCount: uniqueMessages.length,
     });
   }, [conversationId, messages.length, !!conversation, loading, error, uniqueMessages.length]);
+
+  useEffect(() => {
+    console.log('[CHAT_STATE] messages changed', { conversationId, count: messages.length, uniqueCount: uniqueMessages.length });
+  }, [messages, conversationId, uniqueMessages.length]);
+
+  useEffect(() => {
+    console.log('[CHAT_STATE] conversation changed', { conversationId, hasConversation: !!conversation, conversationId: conversation?.id });
+  }, [conversation, conversationId]);
+
+  useEffect(() => {
+    console.log('[CHAT_STATE] loading changed', { conversationId, loading });
+  }, [loading, conversationId]);
+
+  useEffect(() => {
+    if (error) {
+      console.log('[CHAT_STATE] error set', { conversationId, error });
+    }
+  }, [error, conversationId]);
 
   const sendChannelMessageSafe = async (channel, conversationId, text) => {
     const normalizedChannel = String(channel || "").trim().toLowerCase();
@@ -413,6 +432,7 @@ function ConversationPage() {
 
   useEffect(() => {
     const fetchConversation = async () => {
+      console.log('[CHAT_FETCH] start', { conversationId, isInitialLoad: loadedConversationIdRef.current !== conversationId });
       if (!conversationId) return;
       const isInitialLoad = loadedConversationIdRef.current !== conversationId;
 
@@ -431,6 +451,7 @@ function ConversationPage() {
         if (isInitialLoad) {
           const normalized = (Array.isArray(msgs) ? msgs : []).map(safeMsg).filter(Boolean);
           setMessages(normalized);
+          console.log('[CHAT_FETCH] messages set', { conversationId, count: Array.isArray(msgs) ? msgs.length : 0 });
           loadedConversationIdRef.current = conversationId;
         } else {
           setMessages(prev => {
@@ -463,6 +484,7 @@ function ConversationPage() {
         await loadPendingSuggestions();
         setError(null);
       } catch (e) {
+        console.log('[CHAT_FETCH] error', { conversationId, error: e.message });
         if (isInitialLoad) {
           setError(e.message);
         } else {
@@ -499,6 +521,7 @@ function ConversationPage() {
         };
         const dedupKey = getMessageKey(normalized);
         if (!dedupKey) return;
+        console.log('[CHAT_REALTIME] INSERT received', { conversationId, hasPayload: !!payload, hasNew: !!payload?.new, messageId: payload?.new?.id });
         console.log('[CHAT_REALTIME] message inserted', { conversationId, messageId: dedupKey });
         setMessages(prev => {
           if (prev.some(m => {
@@ -556,11 +579,13 @@ function ConversationPage() {
   }, [messages, pendingSuggestions]);
 
   const refreshMessages = useCallback(async () => {
+    console.log('[CHAT_REFRESH] start', { conversationId, messageCount: messages.length, refreshing: refreshingRef.current });
     if (!conversationId || refreshingRef.current || !mountedRef.current) return;
     const version = ++pollVersionRef.current;
     refreshingRef.current = true;
     try {
       const msgs = await getMessages(conversationId);
+      console.log('[CHAT_REFRESH] response', { conversationId, serverCount: Array.isArray(msgs) ? msgs.length : 'n/a', isArray: Array.isArray(msgs) });
       if (!mountedRef.current) return;
       if (version !== pollVersionRef.current) {
         console.log('[CHAT_REFRESH] stale poll response ignored', { conversationId, version });
@@ -575,6 +600,7 @@ function ConversationPage() {
         return true;
       });
 
+      console.log('[CHAT_REFRESH] state updated', { conversationId });
       setMessages(prev => {
         const existingKeys = new Set();
         const merged = [...prev];
@@ -621,6 +647,7 @@ function ConversationPage() {
       });
       setPendingTempIds(new Set());
     } catch (e) {
+      console.log('[CHAT_REFRESH] error', { conversationId, error: e.message });
       if (mountedRef.current) {
         console.error('[CHAT_REFRESH] Failed to refresh messages:', e);
       }
@@ -637,6 +664,7 @@ function ConversationPage() {
   // realtime events are recovered quickly without hammering the gateway.
   useEffect(() => {
     const interval = setInterval(() => {
+      console.log('[CHAT_POLL] tick', { conversationId });
       if (!refreshingRef.current) {
         refreshMessages();
       }
@@ -757,6 +785,7 @@ function ConversationPage() {
     if (!newMessage.trim()) return;
 
     const messageText = newMessage;
+    console.log('[CHAT_SEND] start', { conversationId, text: messageText.slice(0, 50) });
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
     setPendingTempIds(prev => new Set([...prev, tempId]));
 
@@ -784,6 +813,7 @@ function ConversationPage() {
         return;
       }
 
+      console.log('[CHAT_SEND] success', { conversationId, tempId });
       setMessages(prev => prev.filter(m => m.id !== tempId));
       setPendingTempIds(prev => {
         const next = new Set(prev);
@@ -792,6 +822,7 @@ function ConversationPage() {
       });
       await refreshMessages();
     } catch (e) {
+      console.log('[CHAT_SEND] error', { conversationId, error: e.message });
       setError(e.message || "Failed to send message. Please try again.");
       setMessages(prev => prev.filter(m => m.id !== tempId));
       setPendingTempIds(prev => {
@@ -806,9 +837,10 @@ function ConversationPage() {
   if (error) return <div className="text-red-500">Error: {error}</div>;
   if (!conversation) return <div>Conversation not found.</div>;
 
-  return (
-    <ChatErrorBoundary conversationId={conversationId}>
-      <div className="flex flex-col h-full bg-white rounded-lg shadow-md overflow-hidden">
+  try {
+    return (
+      <ChatErrorBoundary conversationId={conversationId}>
+        <div className="flex flex-col h-full bg-white rounded-lg shadow-md overflow-hidden">
       <div className="p-3 sm:p-4 border-b flex items-center justify-between gap-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <Link
@@ -1041,7 +1073,24 @@ function ConversationPage() {
     </div>
     </ChatErrorBoundary>
   );
+} catch (e) {
+  console.error('[CHAT_RENDER] render error', { conversationId, error: e.message, stack: e.stack });
+  return (
+    <div className="flex flex-col h-full bg-white rounded-lg shadow-md overflow-hidden">
+      <div className="p-3 sm:p-4 border-b">
+        <h2 className="font-semibold truncate">Conversation</h2>
+      </div>
+      <div className="flex-1 flex items-center justify-center p-4">
+        <div className="text-center">
+          <p className="text-red-600 font-medium mb-2">Render error</p>
+          <p className="text-sm text-gray-500 mb-4">{e.message}</p>
+          <pre className="text-xs text-left bg-gray-100 p-2 rounded overflow-auto max-h-40">{e.stack}</pre>
+        </div>
+      </div>
+    </div>
+  );
 }
+  }
 
 // Inline card that shows a pending AI suggestion as part of the
 // conversation. Includes Accept & Send, Edit & Send, and Reject buttons.
@@ -1148,7 +1197,6 @@ function PendingAiSuggestionCard({ suggestion, onAccept, onReject, processing })
 }
 
 function CustomerDetailsPage() {
-  const { conversationId } = useParams();
   const [customer, setCustomer] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -1198,6 +1246,9 @@ function CustomerDetailsPage() {
 }
 
 export default Inbox;
+
+
+
 
 
 
