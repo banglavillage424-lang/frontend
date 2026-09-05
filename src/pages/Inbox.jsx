@@ -66,7 +66,7 @@ function ConversationListPage() {
       const channel = (c.channel || '').toLowerCase();
       const display = (c.channelDisplay || normalizeChannel(c.channel) || '').toLowerCase();
       return name.includes(term) || email.includes(term) || lastMsg.includes(term) || channel.includes(term) || display.includes(term);
-        }).subscribe();
+      });
   }, [conversations, searchTerm]);
 
   const loadConversations = useCallback(async () => {
@@ -138,7 +138,7 @@ function ConversationListPage() {
           setConversations(prev => {
             if (prev.some(c => c.id === payload.new.id)) return prev;
             return [payload.new, ...prev];
-        }).subscribe();
+          });
         } else if (payload.eventType === 'UPDATE') {
           setConversations(prev => prev.map(c => c.id === payload.new.id ? payload.new : c));
         }
@@ -273,7 +273,7 @@ function ConversationPage() {
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
-        }).subscribe();
+    });
   }, [messages]);
 
   const sendChannelMessageSafe = async (channel, conversationId, text) => {
@@ -285,7 +285,7 @@ function ConversationPage() {
         subject: 'Re: Support Request',
         text,
         conversationId,
-        }).subscribe();
+      });
     }
     if (normalizedChannel === 'messenger') {
       return sendMessengerMessage({ conversationId, text });
@@ -609,7 +609,7 @@ function ConversationPage() {
           const next = new Set(prev);
           next.delete(tempId);
           return next;
-        }).subscribe();
+        });
         return;
       }
 
@@ -618,7 +618,7 @@ function ConversationPage() {
         const next = new Set(prev);
         next.delete(tempId);
         return next;
-        }).subscribe();
+      });
       await refreshMessages();
     } catch (e) {
       setError(e.message || "Failed to send message. Please try again.");
@@ -627,7 +627,7 @@ function ConversationPage() {
         const next = new Set(prev);
         next.delete(tempId);
         return next;
-        }).subscribe();
+      });
     }
   };
 
