@@ -143,6 +143,7 @@ function ConversationListPage() {
           setConversations(prev => prev.map(c => c.id === payload.new.id ? payload.new : c));
         }
       })
+      .subscribe();
 
 
     return () => {
@@ -415,6 +416,7 @@ function ConversationPage() {
           });
         }
       })
+      .subscribe();
 
 
     return () => {
