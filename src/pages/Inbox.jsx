@@ -7,6 +7,7 @@ import {
   getCustomer,
   sendMessengerMessage,
   sendChannelMessage,
+  sendEmailFast,
   replyToEmail,
   processAiMessage,
   updateConversationAi,
@@ -22,6 +23,7 @@ import { Search, Paperclip, Send, Mail, Loader2, RefreshCw, Check, X, Edit3, Wan
 function getMessageKey(msg) {
   if (!msg) return null;
   return (
+    msg.client_message_id ||
     msg.id ||
     msg.externalId ||
     msg.external_message_id ||
@@ -142,11 +144,28 @@ function deduplicateAndSort(messages) {
   return result.sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
 }
 
-function mergeMessages(current, incoming) {
-  const merged = [...current];
-  const existingKeys = new Set(current.map(getMessageKey));
+function replaceOptimisticMessages(messages, incoming) {
+  const incomingByClientId = new Map();
+  for (const raw of incoming) {
+    const msg = safeMsg(raw);
+    if (!msg || !msg.client_message_id) continue;
+    incomingByClientId.set(msg.client_message_id, msg);
+  }
+  if (incomingByClientId.size === 0) return messages;
+  return messages.filter(m => {
+    const safe = safeMsg(m);
+    return !(safe && safe.client_message_id && incomingByClientId.has(safe.client_message_id));
+  });
+}
 
-  for (const msg of incoming) {
+function mergeMessages(current, incoming) {
+  const replaced = replaceOptimisticMessages(current, incoming);
+  const merged = [...replaced];
+  const existingKeys = new Set(merged.map(getMessageKey));
+
+  for (const raw of incoming) {
+    const msg = safeMsg(raw);
+    if (!msg) continue;
     const key = getMessageKey(msg);
     if (key && !existingKeys.has(key)) {
       merged.push(msg);
@@ -161,6 +180,7 @@ const ACTIONS = {
   INIT: 'INIT',
   ADD_MESSAGES: 'ADD_MESSAGES',
   MERGE_MESSAGES: 'MERGE_MESSAGES',
+  UPDATE_MESSAGE: 'UPDATE_MESSAGE',
   REMOVE_MESSAGE: 'REMOVE_MESSAGE',
   CLEAR: 'CLEAR',
 };
@@ -169,10 +189,22 @@ function chatReducer(state, action) {
   switch (action.type) {
     case ACTIONS.INIT:
       return { ...state, messages: action.payload, loading: false, error: null };
-    case ACTIONS.ADD_MESSAGES:
-      return { ...state, messages: deduplicateAndSort([...state.messages, ...action.payload]) };
-    case ACTIONS.MERGE_MESSAGES:
-      return { ...state, messages: mergeMessages(state.messages, action.payload) };
+    case ACTIONS.ADD_MESSAGES: {
+      const newMessages = action.payload.map(safeMsg).filter(Boolean);
+      const base = replaceOptimisticMessages(state.messages, newMessages);
+      return { ...state, messages: deduplicateAndSort([...base, ...newMessages]) };
+    }
+    case ACTIONS.MERGE_MESSAGES: {
+      const serverMessages = action.payload.map(safeMsg).filter(Boolean);
+      const base = replaceOptimisticMessages(state.messages, serverMessages);
+      const merged = mergeMessages(base, serverMessages);
+      return { ...state, messages: deduplicateAndSort(merged) };
+    }
+    case ACTIONS.UPDATE_MESSAGE:
+      return {
+        ...state,
+        messages: state.messages.map(m => m.id === action.payload.id ? action.payload : m)
+      };
     case ACTIONS.REMOVE_MESSAGE:
       return { ...state, messages: state.messages.filter(m => m.id !== action.payload) };
     case ACTIONS.CLEAR:
@@ -332,12 +364,12 @@ function ChatShell({
           return (
             <div key={safe.id} className={`flex min-w-0 ${safe.direction === 'inbound' ? 'justify-start' : 'justify-end'}`}>
               <div
-                className={`msg-bubble max-w-[85%] sm:max-w-xs md:max-w-md min-w-0 p-2.5 sm:p-3 rounded-2xl ${safe.direction === 'inbound' ? 'bg-gray-200 text-gray-900' : pendingTempIds.has(safe.id) ? 'bg-orange-100 text-gray-900' : 'bg-blue-500 text-white'}`}
+                className={`msg-bubble max-w-[85%] sm:max-w-xs md:max-w-md min-w-0 p-2.5 sm:p-3 rounded-2xl ${safe.direction === 'inbound' ? 'bg-gray-200 text-gray-900' : (pendingTempIds.has(safe.id) || safe.status === 'pending') ? 'bg-orange-100 text-gray-900' : 'bg-blue-500 text-white'}`}
               >
                 <p className="msg-body">
                   {safe.text}
                 </p>
-                {pendingTempIds.has(safe.id) && (
+                {(pendingTempIds.has(safe.id) || safe.status === 'pending') && (
                   <span className="text-xs opacity-70">Sending...</span>
                 )}
                 <p className={`text-xs mt-1 ${safe.direction === 'inbound' ? 'text-gray-500' : 'text-blue-100'} ${safe.direction === 'inbound' ? 'text-left' : 'text-right'}`}>
@@ -896,11 +928,12 @@ function ConversationPage() {
     const normalizedChannel = String(channel || "").trim().toLowerCase();
     if (normalizedChannel === 'email') {
       const customerEmail = conversation?.customer?.email || conversation?.customer?.external_customer_id || '';
-      return sendChannelMessage('email', {
+      return sendEmailFast({
+        conversationId,
         to: customerEmail,
         subject: 'Re: Support Request',
         text,
-        conversationId,
+        clientMessageId: crypto.randomUUID(),
       });
     }
     if (normalizedChannel === 'messenger') {
@@ -991,6 +1024,19 @@ function ConversationPage() {
         console.log('[CHAT_REALTIME] INSERT received', { conversationId, hasPayload: !!payload, hasNew: !!payload?.new, messageId: payload?.new?.id });
         console.log('[CHAT_REALTIME] message inserted', { conversationId, messageId: dedupKey });
         dispatch({ type: 'ADD_MESSAGES', payload: [newMsg] });
+      })
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'messages',
+        filter: `conversation_id=eq.${conversationId}`,
+      }, (payload) => {
+        const raw = payload.new;
+        if (!raw || typeof raw !== 'object') return;
+        const updatedMsg = safeMsg(raw);
+        if (!updatedMsg) return;
+        console.log('[CHAT_REALTIME] UPDATE received', { conversationId, messageId: updatedMsg.id, status: updatedMsg.status });
+        dispatch({ type: 'UPDATE_MESSAGE', payload: updatedMsg });
       })
       .subscribe();
 
@@ -1183,7 +1229,43 @@ function ConversationPage() {
     if (!newMessage.trim()) return;
 
     const messageText = newMessage;
-    console.log('[CHAT_SEND] start', { conversationId, text: messageText.slice(0, 50) });
+    const channel = conversation?.channel || 'messenger';
+
+    if (channel === 'email') {
+      const clientMessageId = crypto.randomUUID();
+      const optimisticMessage = {
+        id: clientMessageId,
+        text: messageText,
+        direction: 'outbound',
+        timestamp: new Date().toISOString(),
+        client_message_id: clientMessageId,
+        status: 'pending',
+      };
+      dispatch({ type: 'ADD_MESSAGES', payload: [optimisticMessage] });
+      setNewMessage("");
+
+      try {
+        const customerEmail = conversation?.customer?.email || conversation?.customer?.external_customer_id || '';
+        const result = await sendEmailFast({
+          conversationId: conversation.id,
+          to: customerEmail,
+          subject: 'Re: Support Request',
+          text: messageText,
+          clientMessageId,
+        });
+
+        if (!result.success) {
+          setError(result.message || "Failed to send message.");
+          dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
+          return;
+        }
+      } catch (e) {
+        setError(e.message || "Failed to send message. Please try again.");
+        dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
+      }
+      return;
+    }
+
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
     setPendingTempIds(prev => new Set([...prev, tempId]));
 
@@ -1197,7 +1279,6 @@ function ConversationPage() {
     setNewMessage("");
 
     try {
-      const channel = conversation?.channel || 'messenger';
       const result = await sendChannelMessageSafe(channel, conversation.id, messageText);
 
       if (!result.success) {

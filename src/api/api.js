@@ -226,6 +226,13 @@ export const sendChannelMessage = async (channel, body) => {
   });
 };
 
+export const sendEmailFast = async ({ conversationId, to, subject, text, clientMessageId }) => {
+  return authFetch('/api/channels/email/send-fast', {
+    method: 'POST',
+    body: JSON.stringify({ conversationId, to, subject, text, clientMessageId }),
+  });
+};
+
 export const getInboxChanges = async (since) => {
   const url = since ? `/api/inbox/changes?since=${encodeURIComponent(since)}` : '/api/inbox/changes';
   return authFetch(url);
