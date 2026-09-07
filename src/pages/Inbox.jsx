@@ -1232,11 +1232,20 @@ function ConversationPage() {
     const channel = conversation?.channel || 'messenger';
 
     if (channel === 'email') {
+      const conversationId = conversation.id;
       const clientMessageId = crypto.randomUUID();
-      console.log('[GMAIL_OUTGOING_UI_REQUEST]', {
-        conversationId: conversation.id,
+      const customerEmail = conversation?.customer?.email || conversation?.customer?.external_customer_id || '';
+      console.log('[OUTGOING_UI_SEND_CLICK]', {
+        conversationId,
         clientMessageId,
-        recipient: customerEmail,
+        textLength: messageText.length,
+      });
+      console.log('[OUTGOING_UI_VALIDATION]', {
+        conversationId,
+        clientMessageId,
+        hasConversation: !!conversation,
+        hasConversationId: !!conversationId,
+        hasCustomerEmail: !!customerEmail,
         textLength: messageText.length,
       });
       const optimisticMessage = {
@@ -1251,17 +1260,22 @@ function ConversationPage() {
       setNewMessage("");
 
       try {
-        const customerEmail = conversation?.customer?.email || conversation?.customer?.external_customer_id || '';
+        console.log('[OUTGOING_UI_REQUEST_START]', {
+          conversationId,
+          clientMessageId,
+          recipient: customerEmail,
+          textLength: messageText.length,
+        });
         const result = await sendEmailFast({
-          conversationId: conversation.id,
+          conversationId,
           to: customerEmail,
           subject: 'Re: Support Request',
           text: messageText,
           clientMessageId,
         });
 
-        console.log('[GMAIL_OUTGOING_UI_RESPONSE]', {
-          conversationId: conversation.id,
+        console.log('[OUTGOING_UI_RESPONSE]', {
+          conversationId,
           clientMessageId,
           success: result.success,
           status: result.data?.status,
