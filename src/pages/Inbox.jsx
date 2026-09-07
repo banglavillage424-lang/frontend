@@ -1233,6 +1233,12 @@ function ConversationPage() {
 
     if (channel === 'email') {
       const clientMessageId = crypto.randomUUID();
+      console.log('[GMAIL_OUTGOING_UI_REQUEST]', {
+        conversationId: conversation.id,
+        clientMessageId,
+        recipient: customerEmail,
+        textLength: messageText.length,
+      });
       const optimisticMessage = {
         id: clientMessageId,
         text: messageText,
@@ -1252,6 +1258,14 @@ function ConversationPage() {
           subject: 'Re: Support Request',
           text: messageText,
           clientMessageId,
+        });
+
+        console.log('[GMAIL_OUTGOING_UI_RESPONSE]', {
+          conversationId: conversation.id,
+          clientMessageId,
+          success: result.success,
+          status: result.data?.status,
+          messageId: result.data?.id,
         });
 
         if (!result.success) {
