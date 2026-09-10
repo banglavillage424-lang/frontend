@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef, useCallback, useMemo, useReducer } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, useReducer } from 'react';
 import { Routes, Route, Link, useNavigate, useParams, Navigate } from 'react-router-dom';
 import {
   getConversations,
@@ -285,10 +285,13 @@ function ChatShell({
   onAcceptSuggestion,
   onRejectSuggestion,
   onApproveAndSend,
+  onRejectDraft,
   onSendMessage,
   onSetNewMessage,
   onSetEditingDraft,
   onSetEditedDraft,
+  showBotPanel,
+  onSetShowBotPanel,
 }) {
   console.log('[CHAT_SHELL] render', { conversationId, messageCount: chatState.messages.length });
 
@@ -392,28 +395,36 @@ function ChatShell({
 
         <div ref={messagesEndRef} />
 
-        {pendingSuggestions.length === 0 && (aiLoading || aiDraft || aiError) && (
-          <div className="mt-4 p-3 sm:p-4 border rounded-lg bg-indigo-50 max-w-full min-w-0">
-            <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
-              <h3 className="text-sm font-semibold text-indigo-800 flex items-center gap-2 min-w-0">
-                {aiLoading ? (
+        
+      </div>
+      <div className="border-t">
+        {(showBotPanel || pendingSuggestions.length > 0 || aiLoading || aiDraft || aiError) && (
+          <div className="p-3 bg-indigo-50 border-b border-indigo-100">
+            <div className="flex items-center justify-between mb-1.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <Wand2 className="h-4 w-4 text-indigo-600 flex-shrink-0" />
+                <span className="text-sm font-semibold text-indigo-800 truncate">
+                  {aiLoading ? 'Generating AI Reply...' : 'AI Suggested Reply'}
+                </span>
+                {aiDraft && !aiLoading && (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Generating AI Reply...
-                  </>
-                ) : (
-                  <>
-                    <Wand2 className="h-4 w-4" />
-                    AI Suggested Reply
+                    <span className="text-xs text-indigo-600 whitespace-nowrap">
+                      {Math.round((aiDraft.confidence || 0) * 100)}% confidence
+                    </span>
+                    <span className="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full whitespace-nowrap">
+                      {aiDraft.intent || 'draft'}
+                    </span>
                   </>
                 )}
-              </h3>
-              {aiDraft && !aiLoading && (
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs text-indigo-600">{Math.round((aiDraft.confidence || 0) * 100)}% confidence</span>
-                  <span className="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">{aiDraft.intent || 'draft'}</span>
-                </div>
-              )}
+              </div>
+              <button
+                type="button"
+                onClick={() => onSetShowBotPanel(false)}
+                className="flex-shrink-0 text-gray-400 hover:text-gray-600 p-1"
+                aria-label="Close bot panel"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
 
             {aiError && (
@@ -424,13 +435,14 @@ function ChatShell({
               <>
                 {editingDraft ? (
                   <textarea
-                    className="w-full p-2 border rounded-md text-sm mb-2 max-w-full"
-                    rows={4}
+                    className="w-full p-2 border rounded-md text-sm mb-2 bg-white"
+                    rows={2}
                     value={editedDraft}
                     onChange={e => onSetEditedDraft(e.target.value)}
+                    aria-label="Edit AI suggestion"
                   />
                 ) : (
-                  <div className="msg-body bg-white p-3 rounded-md text-sm mb-2 border">
+                  <div className="bg-white p-2 rounded-md text-sm mb-2 border text-gray-900">
                     {aiDraft.reply}
                   </div>
                 )}
@@ -439,17 +451,19 @@ function ChatShell({
                   {editingDraft ? (
                     <>
                       <button
+                        type="button"
                         onClick={() => {
                           onSetEditingDraft(false);
                           onSetEditedDraft(aiDraft.reply || '');
                         }}
-                        className="text-xs px-3 py-2 min-h-[36px] bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
+                        className="text-xs px-3 py-1.5 min-h-[32px] bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
                       >
                         Cancel Edit
                       </button>
                       <button
+                        type="button"
                         onClick={onApproveAndSend}
-                        className="text-xs px-3 py-2 min-h-[36px] bg-green-600 text-white rounded hover:bg-green-700 inline-flex items-center gap-1"
+                        className="text-xs px-3 py-1.5 min-h-[32px] bg-green-600 text-white rounded hover:bg-green-700 inline-flex items-center gap-1"
                       >
                         <Check className="h-3 w-3" />
                         Approve &amp; Send
@@ -458,29 +472,41 @@ function ChatShell({
                   ) : (
                     <>
                       <button
+                        type="button"
                         onClick={() => {
                           onSetEditingDraft(true);
                           onSetEditedDraft(aiDraft.reply || '');
                         }}
-                        className="text-xs px-3 py-2 min-h-[36px] bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 inline-flex items-center gap-1"
+                        className="text-xs px-3 py-1.5 min-h-[32px] bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 inline-flex items-center gap-1"
                       >
                         <Edit3 className="h-3 w-3" />
                         Edit
                       </button>
                       <button
+                        type="button"
                         onClick={onRegenerateAiReply}
                         disabled={aiLoading}
-                        className="text-xs px-3 py-2 min-h-[36px] bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 inline-flex items-center gap-1 disabled:opacity-50"
+                        className="text-xs px-3 py-1.5 min-h-[32px] bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 inline-flex items-center gap-1 disabled:opacity-50"
                       >
                         <RefreshCw className={`h-3 w-3 ${aiLoading ? 'animate-spin' : ''}`} />
                         Regenerate
                       </button>
                       <button
+                        type="button"
                         onClick={onApproveAndSend}
-                        className="text-xs px-3 py-2 min-h-[36px] bg-green-600 text-white rounded hover:bg-green-700 inline-flex items-center gap-1"
+                        className="text-xs px-3 py-1.5 min-h-[32px] bg-green-600 text-white rounded hover:bg-green-700 inline-flex items-center gap-1"
                       >
                         <Check className="h-3 w-3" />
                         Approve &amp; Send
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onRejectDraft}
+                        disabled={processingSuggestionId === aiDraft.aiReplyId}
+                        className="text-xs px-3 py-1.5 min-h-[32px] bg-red-100 text-red-700 rounded hover:bg-red-200 inline-flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <X className="h-3 w-3" />
+                        Reject
                       </button>
                     </>
                   )}
@@ -488,10 +514,17 @@ function ChatShell({
               </>
             )}
 
-            {!aiDraft && !aiLoading && !aiError && (
+            {!aiDraft && !aiLoading && !aiError && pendingSuggestions.length > 0 && (
+              <div className="text-sm text-indigo-700">
+                You have {pendingSuggestions.length} pending AI suggestion{pendingSuggestions.length > 1 ? 's' : ''}. Review them in the chat or generate a new reply.
+              </div>
+            )}
+
+            {!aiDraft && !aiLoading && !aiError && pendingSuggestions.length === 0 && (
               <button
+                type="button"
                 onClick={onGenerateAiReply}
-                className="text-sm px-4 py-2.5 min-h-[44px] bg-indigo-600 text-white rounded hover:bg-indigo-700 inline-flex items-center gap-2"
+                className="text-sm px-4 py-2 min-h-[36px] bg-indigo-600 text-white rounded hover:bg-indigo-700 inline-flex items-center gap-2"
               >
                 <Wand2 className="h-4 w-4" />
                 Generate AI Reply
@@ -507,6 +540,18 @@ function ChatShell({
           aria-label="Attach file"
         >
           <Paperclip className="h-5 w-5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onSetShowBotPanel(true);
+            onGenerateAiReply();
+          }}
+          className="flex-shrink-0 inline-flex items-center justify-center w-10 h-10 min-w-[44px] min-h-[44px] rounded-full text-indigo-500 hover:text-indigo-700 hover:bg-indigo-50"
+          aria-label="Ask Bot"
+          title="Ask Bot for a suggested reply"
+        >
+          <Wand2 className="h-5 w-5" />
         </button>
         <input
           type="text"
@@ -859,6 +904,8 @@ function ConversationPage() {
   const [pendingSuggestions, setPendingSuggestions] = useState([]);
   const [processingSuggestionId, setProcessingSuggestionId] = useState(null);
 
+  const [showBotPanel, setShowBotPanel] = useState(false);
+
   const { state: chatState, dispatch } = useChatStore([]);
 
   useSyncEngine({ conversationId, dispatch });
@@ -979,27 +1026,46 @@ function ConversationPage() {
           getMessages(conversationId),
         ]);
 
-        setConversation(convo);
+        if (mountedRef.current) {
+          setConversation(convo);
+        }
 
         const normalized = (Array.isArray(msgs) ? msgs : []).map(safeMsg).filter(Boolean);
-        dispatch({ type: 'INIT', payload: normalized });
+        if (mountedRef.current) {
+          dispatch({ type: 'INIT', payload: normalized });
+        }
         console.log('[CHAT_FETCH] messages set', { conversationId, count: Array.isArray(msgs) ? msgs.length : 0 });
-        chatShellMountedRef.current = true;
+        if (mountedRef.current) {
+          chatShellMountedRef.current = true;
+        }
 
-        setPendingTempIds(new Set());
-        await loadPendingSuggestions();
-        setError(null);
+        if (mountedRef.current) {
+          setPendingTempIds(new Set());
+        }
+        if (mountedRef.current) {
+          await loadPendingSuggestions();
+        }
+        if (mountedRef.current) {
+          setError(null);
+        }
       } catch (e) {
         console.log('[CHAT_FETCH] error', { conversationId, error: e.message });
-        setError(e.message);
+        if (mountedRef.current) {
+          setError(e.message);
+        }
       } finally {
-        setLoading(false);
+        if (mountedRef.current) {
+          setLoading(false);
+        }
       }
     };
 
     fetchConversation();
-  }, [conversationId, dispatch, loadPendingSuggestions]);
 
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [conversationId, dispatch, loadPendingSuggestions]);
   useEffect(() => {
     if (!supabase || !user?.id || !conversationId) return;
 
@@ -1205,6 +1271,21 @@ function ConversationPage() {
     }
   };
 
+  const handleRejectDraft = async () => {
+    if (!aiDraft) return;
+    try {
+      if (aiDraft.aiReplyId) {
+        await rejectAiReply(aiDraft.aiReplyId);
+      }
+      setAiDraft(null);
+      setAiError(null);
+      setEditingDraft(false);
+      await loadPendingSuggestions();
+    } catch (e) {
+      setError(e.message || 'Failed to reject draft.');
+    }
+  };
+
   const handleApproveAndSend = async () => {
     const textToSend = editingDraft ? editedDraft : (aiDraft?.reply || '');
     if (!textToSend.trim() || !conversation) return;
@@ -1301,7 +1382,8 @@ function ConversationPage() {
       id: tempId,
       text: messageText,
       direction: 'outbound',
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      client_message_id: crypto.randomUUID()
     };
     dispatch({ type: 'ADD_MESSAGES', payload: [optimisticMessage] });
     setNewMessage("");
@@ -1377,11 +1459,14 @@ function ConversationPage() {
           onRegenerateAiReply={handleRegenerateAiReply}
           onAcceptSuggestion={handleAcceptSuggestion}
           onRejectSuggestion={handleRejectSuggestion}
+          onRejectDraft={handleRejectDraft}
           onApproveAndSend={handleApproveAndSend}
           onSendMessage={handleSendMessage}
           onSetNewMessage={setNewMessage}
           onSetEditingDraft={setEditingDraft}
           onSetEditedDraft={setEditedDraft}
+          showBotPanel={showBotPanel}
+          onSetShowBotPanel={setShowBotPanel}
         />
       </ChatErrorBoundary>
     );
@@ -1454,3 +1539,4 @@ function CustomerDetailsPage() {
 }
 
 export default Inbox;
+

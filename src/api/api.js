@@ -108,7 +108,20 @@ async function authFetch(path, options = {}, retryCount = 0) {
   }
 
   const contentType = res.headers.get('content-type') || '';
-  const result = contentType.includes('application/json') ? await res.json() : {};
+  let result;
+  try {
+    result = contentType.includes('application/json') ? await res.json() : {};
+  } catch (error) {
+    console.error('[Document Save] JSON parse error', {
+      path,
+      method: options.method || 'GET',
+      errorName: error.name,
+      errorMessage: error.message,
+      errorStack: error.stack,
+      elapsed: Date.now() - startTime,
+    });
+    result = {};
+  }
 
   console.log('[Document Save] Response received', {
     path,
