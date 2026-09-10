@@ -1199,14 +1199,7 @@ function ConversationPage() {
     setAiDraft(null);
 
     try {
-      const lastMessage = chatState.messages.filter(m => m.direction === 'inbound').pop();
-      if (!lastMessage) {
-        setAiError('No customer message to respond to.');
-        setAiLoading(false);
-        return;
-      }
-
-      const result = await processAiMessage(conversationId, lastMessage.id);
+      const result = await processAiMessage(conversationId, undefined, false);
       setAiDraft(result);
       setEditingDraft(false);
       setEditedDraft(result?.reply || '');
@@ -1225,14 +1218,7 @@ function ConversationPage() {
     setAiDraft(null);
 
     try {
-      const lastMessage = chatState.messages.filter(m => m.direction === 'inbound').pop();
-      if (!lastMessage) {
-        setAiError('No customer message to respond to.');
-        setAiLoading(false);
-        return;
-      }
-
-      const result = await processAiMessage(conversationId, lastMessage.id, true);
+      const result = await processAiMessage(conversationId, undefined, true);
       setAiDraft(result);
       setEditingDraft(false);
       setEditedDraft(result?.reply || '');

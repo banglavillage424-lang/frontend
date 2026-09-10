@@ -310,9 +310,13 @@ export const replyToEmail = async ({ messageId, externalId, text, subject, custo
 };
 
 export const processAiMessage = async (conversationId, messageId, regenerate = false) => {
+  const body = { conversationId, regenerate };
+  if (messageId !== undefined && messageId !== null) {
+    body.messageId = messageId;
+  }
   const result = await authFetch('/api/ai/process', {
     method: 'POST',
-    body: JSON.stringify({ conversationId, messageId, regenerate }),
+    body: JSON.stringify(body),
   });
   // The AI worker returns { success, data: { result: { reply, intent, ... } } }.
   // authFetch already unwraps `data`, so `result` is { result: { reply, ... } }.
