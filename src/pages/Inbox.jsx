@@ -73,7 +73,7 @@ class ChatErrorBoundary extends React.Component {
             <h2 className="font-semibold truncate">Conversation</h2>
           </div>
           <div className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-4 space-y-3 sm:space-y-4">
-            {[...messages].reverse().map(msg => {
+            {messages.map(msg => {
               const safe = safeMsg(msg);
               if (!safe) return null;
               const timeStr = (() => {
@@ -188,8 +188,10 @@ const ACTIONS = {
 
 function chatReducer(state, action) {
   switch (action.type) {
-    case ACTIONS.INIT:
-      return { ...state, messages: action.payload, loading: false, error: null };
+    case ACTIONS.INIT: {
+      const sorted = deduplicateAndSort(action.payload);
+      return { ...state, messages: sorted, loading: false, error: null };
+    }
     case ACTIONS.ADD_MESSAGES: {
       const newMessages = action.payload.map(safeMsg).filter(Boolean);
       const base = replaceOptimisticMessages(state.messages, newMessages);
@@ -355,7 +357,7 @@ function ChatShell({
         </div>
       </div>
       <div className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-4 space-y-3 sm:space-y-4">
-        {[...chatState.messages].reverse().map(msg => {
+        {chatState.messages.map(msg => {
           const safe = safeMsg(msg);
           if (!safe) return null;
           const timeStr = (() => {
