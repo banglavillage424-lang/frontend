@@ -239,10 +239,10 @@ export const sendChannelMessage = async (channel, body) => {
   });
 };
 
-export const sendEmailFast = async ({ conversationId, to, subject, text, clientMessageId }) => {
+export const sendEmailFast = async ({ conversationId, to, subject, text, clientMessageId, attachments }) => {
   return authFetch('/api/channels/email/send-fast', {
     method: 'POST',
-    body: JSON.stringify({ conversationId, to, subject, text, clientMessageId }),
+    body: JSON.stringify({ conversationId, to, subject, text, clientMessageId, attachments }),
   });
 };
 
@@ -579,3 +579,4 @@ export const retryAiReplySend = async (id) => {
   return authFetch(`/api/ai-replies/${id}/retry-send`, { method: 'POST' });
 
 };
+
