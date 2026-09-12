@@ -1517,6 +1517,19 @@ function ConversationPage() {
           recipient: customerEmail,
           textLength: messageText.length,
         });
+        console.log('[ATTACHMENT_TRACE] frontend_send', {
+          conversationId,
+          clientMessageId,
+          recipient: customerEmail,
+          attachmentCount: attachments.length,
+          attachments: attachments.map(a => ({
+            name: a.name,
+            size: a.size,
+            type: a.type,
+            hasDataUrl: !!a.dataUrl,
+            dataUrlLength: a.dataUrl ? a.dataUrl.length : 0,
+          })),
+        });
         const result = await sendEmailFast({
           conversationId,
           to: customerEmail,
@@ -1722,4 +1735,5 @@ function CustomerDetailsPage() {
 }
 
 export default Inbox;
+
 
