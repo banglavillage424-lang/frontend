@@ -16,9 +16,10 @@ import {
   rejectAiReply,
 } from '../api/api';
 import { supabase, useAuth } from '../contexts/AuthContext';
+import { getFriendlyAiError } from '../utils/aiErrors.js';
 
 
-import { Search, Paperclip, Send, Mail, Loader2, RefreshCw, Check, X, Edit3, Wand2, Sparkles } from 'lucide-react';
+import { Search, Paperclip, Send, Mail, Loader2, RefreshCw, Check, X, Edit3, Wand2, Sparkles, AlertCircle } from 'lucide-react';
 
 function getMessageKey(msg) {
   if (!msg) return null;
@@ -428,7 +429,36 @@ function ChatShell({
             </div>
 
             {aiError && (
-              <div className="text-sm text-red-600 mb-2">{aiError}</div>
+              <div className="mb-2 p-3 rounded-md bg-amber-50 border border-amber-200">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="h-4 w-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-amber-800">{aiError.title}</p>
+                    <p className="text-xs text-amber-700 mt-0.5">{aiError.message}</p>
+                  </div>
+                </div>
+                {aiError.retryable && (
+                  <div className="flex items-center gap-2 mt-2">
+                    <button
+                      type="button"
+                      onClick={handleRetryAiReply}
+                      disabled={aiLoading}
+                      className="text-xs px-3 py-1.5 min-h-[32px] bg-amber-100 text-amber-800 rounded hover:bg-amber-200 inline-flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${aiLoading ? 'animate-spin' : ''}`} />
+                      Try again
+                    </button>
+                    <button
+                      type="button"
+                      onClick={refreshMessages}
+                      disabled={aiLoading}
+                      className="text-xs px-3 py-1.5 min-h-[32px] bg-white text-amber-800 border border-amber-300 rounded hover:bg-amber-50 inline-flex items-center gap-1 disabled:opacity-50"
+                    >
+                      Refresh
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
 
             {aiDraft && !aiLoading && (
@@ -1193,18 +1223,22 @@ function ConversationPage() {
 
   const handleGenerateAiReply = async () => {
     if (!conversationId) return;
-
     setAiLoading(true);
     setAiError(null);
     setAiDraft(null);
-
     try {
       const result = await processAiMessage(conversationId, undefined, false);
       setAiDraft(result);
       setEditingDraft(false);
       setEditedDraft(result?.reply || '');
     } catch (e) {
-      setAiError(e.message || 'Failed to generate AI reply.');
+      const friendly = getFriendlyAiError(e.message);
+      setAiError(friendly);
+      console.error('[AI_GENERATION]', {
+        error: e.message,
+        friendlyTitle: friendly.title,
+        friendlyType: friendly.type,
+      });
     } finally {
       setAiLoading(false);
     }
@@ -1212,18 +1246,45 @@ function ConversationPage() {
 
   const handleRegenerateAiReply = async () => {
     if (!conversationId) return;
-
     setAiLoading(true);
     setAiError(null);
     setAiDraft(null);
-
     try {
       const result = await processAiMessage(conversationId, undefined, true);
       setAiDraft(result);
       setEditingDraft(false);
       setEditedDraft(result?.reply || '');
     } catch (e) {
-      setAiError(e.message || 'Failed to regenerate AI reply.');
+      const friendly = getFriendlyAiError(e.message);
+      setAiError(friendly);
+      console.error('[AI_GENERATION]', {
+        error: e.message,
+        friendlyTitle: friendly.title,
+        friendlyType: friendly.type,
+      });
+    } finally {
+      setAiLoading(false);
+    }
+  };
+  const handleRetryAiReply = async () => {
+    if (!conversationId || aiLoading) return;
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      await refreshMessages();
+      await new Promise((r) => setTimeout(r, 500));
+      const result = await processAiMessage(conversationId, undefined, false);
+      setAiDraft(result);
+      setEditingDraft(false);
+      setEditedDraft(result?.reply || '');
+    } catch (e) {
+      const friendly = getFriendlyAiError(e.message);
+      setAiError(friendly);
+      console.error('[AI_GENERATION_RETRY]', {
+        error: e.message,
+        friendlyTitle: friendly.title,
+        friendlyType: friendly.type,
+      });
     } finally {
       setAiLoading(false);
     }
