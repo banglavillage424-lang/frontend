@@ -1618,7 +1618,7 @@ function ConversationPage() {
   };
 
   const handleSendMessage = async () => {
-    if (!newMessage.trim()) return;
+    if (!newMessage.trim() && attachments.length === 0) return;
 
     const messageText = newMessage;
     const channel = conversation?.channel || 'messenger';
