@@ -31,10 +31,10 @@ function getMessageKey(msg) {
   if (!msg) return null;
   return (
     msg.client_message_id ||
-    msg.id ||
     msg.externalId ||
     msg.external_message_id ||
     msg.gmailMessageId ||
+    msg.id ||
     msg.timestamp + "|" + msg.sender
   );
 }
@@ -49,6 +49,22 @@ function safeMsg(raw) {
     ? raw.timestamp
     : new Date().toISOString();
   return { ...raw, id, text, direction, timestamp };
+}
+
+function normalizeEmailMessageRow(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const gmailMessageId = raw.gmail_message_id || raw.externalId || raw.external_message_id;
+  return {
+    ...raw,
+    gmailMessageId,
+    externalId: gmailMessageId || raw.externalId,
+    external_message_id: gmailMessageId || raw.external_message_id,
+    text: raw.body || raw.text || '',
+    body: raw.body || raw.text || '',
+    bodyPlain: raw.body || raw.text || '',
+    timestamp: raw.received_at || raw.sent_at || raw.created_at || raw.timestamp || new Date().toISOString(),
+    snippet: raw.body || raw.text || '',
+  };
 }
 
 class ChatErrorBoundary extends React.Component {
@@ -276,7 +292,7 @@ function useSyncEngine({ conversationId, dispatch }) {
       }
     };
 
-    const interval = setInterval(syncMessages, 1000);
+    const interval = setInterval(syncMessages, 5000);
     syncMessages();
 
     return () => clearInterval(interval);
@@ -851,7 +867,7 @@ function ConversationListPage() {
       if (mountedRef.current) {
         loadConversations();
       }
-    }, 30000);
+    }, 60000);
 
     return () => {
       mountedRef.current = false;
@@ -862,6 +878,26 @@ function ConversationListPage() {
   useEffect(() => {
     if (!supabase || !user?.id) return;
 
+    console.log('[CONVERSATIONS_REALTIME] subscription created', { table: 'conversations', filter: `owner_user_id=eq.${user.id}` });
+
+    function transformRealtimeConversation(payload, existing) {
+      const nw = payload.new || {};
+      return {
+        ...nw,
+        id: nw.id,
+        customer: existing?.customer || {},
+        channel: nw.channel,
+        channelDisplay: normalizeChannel(nw.channel),
+        lastMessage: nw.last_message,
+        time: nw.time,
+        unreadCount: nw.unread_count,
+        priority: nw.priority,
+        status: nw.status,
+        aiEnabled: nw.ai_enabled,
+        updated_at: nw.updated_at,
+      };
+    }
+
     const channel = supabase
       .channel('inbox-conversations')
       .on('postgres_changes', {
@@ -870,19 +906,58 @@ function ConversationListPage() {
         table: 'conversations',
         filter: `owner_user_id=eq.${user.id}`,
       }, (payload) => {
-        if (payload.eventType === 'INSERT') {
+        console.log('[CONVERSATIONS_REALTIME] event received', {
+          table: 'conversations',
+          eventType: payload.eventType,
+          recordId: payload.new?.id || payload.old?.id,
+        });
+        if (payload.eventType === 'DELETE') {
           setConversations(prev => {
-            if (prev.some(c => c.id === payload.new.id)) return prev;
-            return [payload.new, ...prev];
+            const next = prev.filter(c => c.id !== payload.old?.id);
+            console.log('[CONVERSATIONS_REALTIME] conversation removed', { conversationId: payload.old?.id });
+            return next;
           });
-        } else if (payload.eventType === 'UPDATE') {
-          setConversations(prev => prev.map(c => c.id === payload.new.id ? payload.new : c));
+          return;
         }
+        setConversations(prev => {
+          const existing = prev.find(c => c.id === payload.new.id);
+          const transformed = transformRealtimeConversation(payload, existing);
+          let next;
+          if (payload.eventType === 'INSERT') {
+            if (existing) {
+              console.log('[CONVERSATIONS_REALTIME] duplicate conversation ignored', { conversationId: payload.new.id });
+              return prev;
+            }
+            next = [transformed, ...prev];
+            console.log('[CONVERSATIONS_REALTIME] conversation added', { conversationId: payload.new.id });
+          } else if (payload.eventType === 'UPDATE') {
+            if (!existing) {
+              next = [transformed, ...prev];
+            } else {
+              next = prev.map(c => c.id === transformed.id ? transformed : c);
+            }
+            console.log('[CONVERSATIONS_REALTIME] conversation updated', {
+              conversationId: payload.new.id,
+              unreadCount: transformed.unreadCount,
+              status: transformed.status,
+            });
+          } else {
+            next = prev;
+          }
+          next.sort((a, b) => {
+            const ta = a.updated_at ? Date.parse(a.updated_at) : 0;
+            const tb = b.updated_at ? Date.parse(b.updated_at) : 0;
+            return tb - ta;
+          });
+          return next;
+        });
       })
-      .subscribe();
-
+      .subscribe((status) => {
+        console.log('[CONVERSATIONS_REALTIME] subscription status', { table: 'conversations', status });
+      });
 
     return () => {
+      console.log('[CONVERSATIONS_REALTIME] unsubscribing', { table: 'conversations' });
       supabase.removeChannel(channel);
     };
   }, [user ? user.id : undefined]);
@@ -981,6 +1056,7 @@ function ConversationPage() {
   const chatShellMountedRef = useRef(false);
   const refreshingRef = useRef(false);
   const pollVersionRef = useRef(0);
+  const messagesRef = useRef([]);
 
   const [conversation, setConversation] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -1094,6 +1170,10 @@ function ConversationPage() {
   useEffect(() => {
     console.log('[CHAT_STATE] messages changed', { conversationId, count: chatState.messages.length, uniqueCount: uniqueMessages.length });
   }, [chatState.messages, conversationId, uniqueMessages.length]);
+
+  useEffect(() => {
+    messagesRef.current = chatState.messages;
+  }, [chatState.messages]);
 
   useEffect(() => {
     console.log('[CHAT_STATE] conversation changed', { conversationId, hasConversation: !!conversation, conversationId: conversation?.id });
@@ -1217,6 +1297,8 @@ function ConversationPage() {
   useEffect(() => {
     if (!supabase || !user?.id || !conversationId) return;
 
+    console.log('[CHAT_REALTIME] subscription created', { conversationId, table: 'messages' });
+
     const msgChannel = supabase
       .channel(`messages-${conversationId}`)
       .on('postgres_changes', {
@@ -1225,6 +1307,7 @@ function ConversationPage() {
         table: 'messages',
         filter: `conversation_id=eq.${conversationId}`,
       }, (payload) => {
+        console.log('[CHAT_REALTIME] event received', { table: 'messages', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
         const raw = payload.new;
         if (!raw || typeof raw !== 'object') return;
         const newMsg = safeMsg(raw);
@@ -1245,6 +1328,7 @@ function ConversationPage() {
         table: 'messages',
         filter: `conversation_id=eq.${conversationId}`,
       }, (payload) => {
+        console.log('[CHAT_REALTIME] event received', { table: 'messages', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
         const raw = payload.new;
         if (!raw || typeof raw !== 'object') return;
         const updatedMsg = safeMsg(raw);
@@ -1252,7 +1336,51 @@ function ConversationPage() {
         console.log('[CHAT_REALTIME] UPDATE received', { conversationId, messageId: updatedMsg.id, status: updatedMsg.status });
         dispatch({ type: 'UPDATE_MESSAGE', payload: updatedMsg });
       })
-      .subscribe();
+      .subscribe((status) => {
+        console.log('[CHAT_REALTIME] subscription status', { conversationId, table: 'messages', status });
+      });
+
+    const emailMsgChannel = supabase
+      .channel(`email-messages-${conversationId}`)
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'email_messages',
+        filter: `conversation_id=eq.${conversationId}`,
+      }, (payload) => {
+        console.log('[CHAT_REALTIME] event received', { table: 'email_messages', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
+        const raw = payload.new;
+        if (!raw || typeof raw !== 'object') return;
+        const normalizedRow = normalizeEmailMessageRow(raw);
+        if (!normalizedRow) {
+          console.log('[CHAT_REALTIME] email message normalized to null, skipped', { conversationId, recordId: raw?.id });
+          return;
+        }
+        const newMsg = safeMsg(normalizedRow);
+        if (!newMsg) {
+          console.log('[CHAT_REALTIME] email message safeMsg returned null, skipped', { conversationId, recordId: raw?.id });
+          return;
+        }
+        const dedupKey = getMessageKey(newMsg);
+        if (!dedupKey) {
+          console.log('[CHAT_REALTIME] email message missing dedup key, skipped', { conversationId, recordId: raw?.id });
+          return;
+        }
+        const isDuplicate = messagesRef.current.some(m => {
+          const k = getMessageKey(m);
+          return k && k === dedupKey;
+        });
+        if (isDuplicate) {
+          console.log('[CHAT_REALTIME] duplicate message ignored', { conversationId, messageId: dedupKey });
+          return;
+        }
+        const prevCount = messagesRef.current.length;
+        dispatch({ type: 'ADD_MESSAGES', payload: [newMsg] });
+        console.log('[CHAT_REALTIME] email message added', { conversationId, messageId: dedupKey, prevCount });
+      })
+      .subscribe((status) => {
+        console.log('[CHAT_REALTIME] subscription status', { conversationId, table: 'email_messages', status });
+      });
 
     const aiChannel = supabase
       .channel(`ai-replies-${conversationId}`)
@@ -1262,6 +1390,7 @@ function ConversationPage() {
         table: 'ai_replies',
         filter: `conversation_id=eq.${conversationId}`,
       }, (payload) => {
+        console.log('[CHAT_REALTIME] event received', { table: 'ai_replies', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
         if (payload.new && payload.new.status === 'pending_approval') {
           setPendingSuggestions(prev => {
             if (prev.some(s => s.id === payload.new.id)) return prev;
@@ -1275,6 +1404,7 @@ function ConversationPage() {
         table: 'ai_replies',
         filter: `conversation_id=eq.${conversationId}`,
       }, (payload) => {
+        console.log('[CHAT_REALTIME] event received', { table: 'ai_replies', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
         if (payload.new && payload.new.status !== 'pending_approval') {
           setPendingSuggestions(prev => prev.filter(s => s.id !== payload.new.id));
         } else if (payload.new && payload.new.status === 'pending_approval') {
@@ -1287,10 +1417,14 @@ function ConversationPage() {
           });
         }
       })
-      .subscribe();
+      .subscribe((status) => {
+        console.log('[CHAT_REALTIME] subscription status', { conversationId, table: 'ai_replies', status });
+      });
 
     return () => {
+      console.log('[CHAT_REALTIME] unsubscribing', { conversationId, tables: ['messages', 'email_messages', 'ai_replies'] });
       supabase.removeChannel(msgChannel);
+      supabase.removeChannel(emailMsgChannel);
       supabase.removeChannel(aiChannel);
     };
   }, [user ? user.id : undefined, conversationId, dispatch]);
