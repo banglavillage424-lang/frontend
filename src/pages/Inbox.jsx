@@ -1023,11 +1023,11 @@ function ConversationListPage() {
         {filteredConversations.map(convo => (
           <li
             key={convo.id}
-            onClick={() => navigate(`/inbox/conversations/${convo.id}`)}
+            onClick={() => navigate(`/inbox/conversations/${convo.publicId}`)}
             className="flex items-center p-3 sm:p-4 border-b last:border-b-0 hover:bg-gray-50 active:bg-gray-100 cursor-pointer gap-3 min-w-0"
             role="button"
             tabIndex={0}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/inbox/conversations/${convo.id}`); } }}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/inbox/conversations/${convo.publicId}`); } }}
           >
             <div className="h-10 w-10 sm:h-12 sm:w-12 bg-gray-300 rounded-full flex-shrink-0" aria-hidden="true" />
             <div className="flex-1 min-w-0">
@@ -1084,6 +1084,7 @@ function ConversationPage() {
   const [savingAi, setSavingAi] = useState(false);
   const [pendingSuggestions, setPendingSuggestions] = useState([]);
   const [processingSuggestionId, setProcessingSuggestionId] = useState(null);
+  const [numericConversationId, setNumericConversationId] = useState(null);
 
   const [attachments, setAttachments] = useState([]);
   const fileInputRef = useRef(null);
@@ -1268,6 +1269,7 @@ function ConversationPage() {
 
         if (mountedRef.current) {
           setConversation(convo);
+          setNumericConversationId(convo.id);
         }
 
         const normalized = (Array.isArray(msgs) ? msgs : []).map(safeMsg).filter(Boolean);
@@ -1307,7 +1309,7 @@ function ConversationPage() {
     };
   }, [conversationId, dispatch, loadPendingSuggestions]);
   useEffect(() => {
-    if (!supabase || !user?.id || !conversationId) return;
+    if (!supabase || !user?.id || !conversationId || !numericConversationId) return;
 
     console.log('[CHAT_REALTIME] subscription created', { conversationId, table: 'messages' });
 
@@ -1317,7 +1319,7 @@ function ConversationPage() {
         event: 'INSERT',
         schema: 'public',
         table: 'messages',
-        filter: `conversation_id=eq.${conversationId}`,
+        filter: `conversation_id=eq.${numericConversationId}`,
       }, (payload) => {
         console.log('[CHAT_REALTIME] event received', { table: 'messages', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
         const raw = payload.new;
@@ -1338,7 +1340,7 @@ function ConversationPage() {
         event: 'UPDATE',
         schema: 'public',
         table: 'messages',
-        filter: `conversation_id=eq.${conversationId}`,
+        filter: `conversation_id=eq.${numericConversationId}`,
       }, (payload) => {
         console.log('[CHAT_REALTIME] event received', { table: 'messages', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
         const raw = payload.new;
@@ -1358,7 +1360,7 @@ function ConversationPage() {
         event: 'INSERT',
         schema: 'public',
         table: 'email_messages',
-        filter: `conversation_id=eq.${conversationId}`,
+        filter: `conversation_id=eq.${numericConversationId}`,
       }, (payload) => {
         console.log('[CHAT_REALTIME] event received', { table: 'email_messages', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
         const raw = payload.new;
@@ -1400,7 +1402,7 @@ function ConversationPage() {
         event: 'INSERT',
         schema: 'public',
         table: 'ai_replies',
-        filter: `conversation_id=eq.${conversationId}`,
+        filter: `conversation_id=eq.${numericConversationId}`,
       }, (payload) => {
         console.log('[CHAT_REALTIME] event received', { table: 'ai_replies', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
         if (payload.new && payload.new.status === 'pending_approval') {
@@ -1414,7 +1416,7 @@ function ConversationPage() {
         event: 'UPDATE',
         schema: 'public',
         table: 'ai_replies',
-        filter: `conversation_id=eq.${conversationId}`,
+        filter: `conversation_id=eq.${numericConversationId}`,
       }, (payload) => {
         console.log('[CHAT_REALTIME] event received', { table: 'ai_replies', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
         if (payload.new && payload.new.status !== 'pending_approval') {
@@ -1439,7 +1441,7 @@ function ConversationPage() {
       supabase.removeChannel(emailMsgChannel);
       supabase.removeChannel(aiChannel);
     };
-  }, [user ? user.id : undefined, conversationId, dispatch]);
+  }, [user ? user.id : undefined, conversationId, numericConversationId, dispatch]);
 
   useEffect(() => {
     if (chatState.messages.length > (messagesEndRef.current?._previousCount || 0)) {

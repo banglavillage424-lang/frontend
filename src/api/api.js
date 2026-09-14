@@ -48,6 +48,13 @@ async function withTimeout(promise, timeoutMs) {
   }
 }
 
+function encodePathSegment(segment) {
+  if (segment === undefined || segment === null) {
+    return '';
+  }
+  return encodeURIComponent(String(segment));
+}
+
 async function authFetch(path, options = {}, retryCount = 0) {
   if (!supabase) {
     throw new Error('Supabase client is not configured');
@@ -134,7 +141,7 @@ async function authFetch(path, options = {}, retryCount = 0) {
 
   if (res.status === 401 && retryCount === 0) {
     console.log(`[Auth] 401 on ${path}, attempting refresh...`);
-    const isRefreshOwner = !refreshPromise;
+    const _isRefreshOwner = !refreshPromise;
     if (!refreshPromise) {
       refreshPromise = (async () => {
         try {
@@ -206,11 +213,11 @@ export const getConversations = async () => {
 };
 
 export const getConversation = async (id) => {
-  return authFetch(`/api/conversations/${id}`);
+  return authFetch(`/api/conversations/${encodePathSegment(id)}`);
 };
 
 export const updateConversationAi = async (id, aiEnabled) => {
-  return authFetch(`/api/conversations/${id}`, {
+  return authFetch(`/api/conversations/${encodePathSegment(id)}`, {
     method: 'PATCH',
     body: JSON.stringify({ ai_enabled: aiEnabled }),
   });
@@ -221,19 +228,19 @@ export const getCustomers = async () => {
 };
 
 export const getCustomer = async (id) => {
-  return authFetch(`/api/customers/${id}`);
+  return authFetch(`/api/customers/${encodePathSegment(id)}`);
 };
 
 export const getMessages = async (conversationId) => {
-  return authFetch(`/api/messages?conversationId=${conversationId}`);
+  return authFetch(`/api/messages?conversationId=${encodeURIComponent(conversationId)}`);
 };
 
 export const getEmailMeta = async (conversationId) => {
-  return authFetch(`/api/email-meta?conversationId=${conversationId}`);
+  return authFetch(`/api/email-meta?conversationId=${encodeURIComponent(conversationId)}`);
 }
 
 export const sendChannelMessage = async (channel, body) => {
-  return authFetch(`/api/channels/${channel}/send`, {
+  return authFetch(`/api/channels/${encodePathSegment(channel)}/send`, {
     method: 'POST',
     body: JSON.stringify(body),
   });
@@ -299,7 +306,7 @@ export const getEmailMessages = async (opts = {}) => {
 };
 
 export const getEmailMessage = async (externalId) => {
-  return authFetch(`/api/channels/email/messages/${encodeURIComponent(externalId)}`);
+  return authFetch(`/api/channels/email/messages/${encodePathSegment(externalId)}`);
 };
 
 export const replyToEmail = async ({ messageId, externalId, text, subject, customPrompt }) => {
@@ -342,7 +349,7 @@ export const uploadAiDocument = async (file, description = '') => {
 };
 
 export const deleteAiDocument = async (documentId) => {
-  return authFetch(`/api/ai/documents/${documentId}`, {
+  return authFetch(`/api/ai/documents/${encodePathSegment(documentId)}`, {
     method: 'DELETE',
   });
 };
@@ -361,7 +368,7 @@ export const getDocuments = async () => {
 };
 
 export const getDocument = async (documentId) => {
-  return authFetch(`/api/files/documents/${documentId}`);
+  return authFetch(`/api/files/documents/${encodePathSegment(documentId)}`);
 };
 
 export const getDocumentContentStream = async (documentId) => {
@@ -403,13 +410,13 @@ export const getDocumentContentStream = async (documentId) => {
     Authorization: `Bearer ${token}`,
   };
 
-  const res = await fetch(`${API_BASE}/api/files/documents/${documentId}/content`, {
+  const res = await fetch(`${API_BASE}/api/files/documents/${encodePathSegment(documentId)}/content`, {
     method: 'GET',
     headers,
   });
 
   if (!res.ok) {
-    const errorText = await res.text();
+    const _errorText = await res.text();
     console.error('[API] document content failed', {
       status: res.status,
       statusText: res.statusText,
@@ -465,7 +472,7 @@ export const downloadDocument = async (documentId, fileName, mimeType) => {
 
 export const updateDocumentContent = async (documentId, content) => {
   const startTime = Date.now();
-  const url = `${API_BASE}/api/files/documents/${documentId}`;
+  const url = `${API_BASE}/api/files/documents/${encodePathSegment(documentId)}`;
   console.log('[Document Save] Starting save', {
     documentId,
     method: 'PUT',
@@ -477,7 +484,7 @@ export const updateDocumentContent = async (documentId, content) => {
   });
 
   try {
-    const result = await authFetch(`/api/files/documents/${documentId}`, {
+    const result = await authFetch(`/api/files/documents/${encodePathSegment(documentId)}`, {
       method: 'PUT',
       body: JSON.stringify({ content }),
     });
@@ -502,7 +509,7 @@ export const updateDocumentContent = async (documentId, content) => {
 };
 
 export const deleteDocument = async (documentId) => {
-  return authFetch(`/api/files/documents/${documentId}`, {
+  return authFetch(`/api/files/documents/${encodePathSegment(documentId)}`, {
     method: 'DELETE',
   });
 };
@@ -560,23 +567,22 @@ export const getFailedAiReplies = async () => {
 };
 
 export const approveAiReply = async (id) => {
-  return authFetch(`/api/ai-replies/${id}/approve`, { method: 'POST' });
+  return authFetch(`/api/ai-replies/${encodePathSegment(id)}/approve`, { method: 'POST' });
 };
 
 export const approveAndSendAiReply = async (id, editedReply) => {
   const body = editedReply !== undefined ? { editedReply } : {};
-  return authFetch(`/api/ai-replies/${id}/approve-and-send`, {
+  return authFetch(`/api/ai-replies/${encodePathSegment(id)}/approve-and-send`, {
     method: 'POST',
     body: JSON.stringify(body),
   });
 };
 
 export const rejectAiReply = async (id) => {
-  return authFetch(`/api/ai-replies/${id}/reject`, { method: 'POST' });
+  return authFetch(`/api/ai-replies/${encodePathSegment(id)}/reject`, { method: 'POST' });
 };
 
 export const retryAiReplySend = async (id) => {
-  return authFetch(`/api/ai-replies/${id}/retry-send`, { method: 'POST' });
+  return authFetch(`/api/ai-replies/${encodePathSegment(id)}/retry-send`, { method: 'POST' });
 
 };
-
