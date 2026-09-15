@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef, useCallback, useMemo, useReducer } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, useReducer } from 'react';
 import { Routes, Route, Link, useNavigate, useParams, Navigate } from 'react-router-dom';
 import {
   getConversations,
@@ -17,15 +17,36 @@ import {
 } from '../api/api';
 import { supabase, useAuth } from '../contexts/AuthContext';
 import { getFriendlyAiError } from '../utils/aiErrors.js';
+import { API_BASE } from '../config';
 
 
 import { Search, Paperclip, Send, Mail, Loader2, RefreshCw, Check, X, Edit3, Wand2, Sparkles, AlertCircle } from 'lucide-react';
 
-function formatFileSize(bytes) {
-  if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
-}
+
+const downloadChatAttachment = async (messageId, attachmentIndex, attachmentName) => {
+  const res = await fetch(`${API_BASE}/api/channels/email/attachments/download?messageId=${encodeURIComponent(messageId)}&attachmentIndex=${encodeURIComponent(attachmentIndex)}`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Download failed' }));
+    throw new Error(err.error || 'Download failed');
+  }
+  const data = await res.json();
+  if (data?.data?.downloadUrl) {
+    const fileRes = await fetch(data.data.downloadUrl);
+    if (!fileRes.ok) throw new Error('Failed to fetch file');
+    const blob = await fileRes.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = attachmentName || 'attachment';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(blobUrl);
+  } else {
+    throw new Error('No download URL available');
+  }
+};
+
 
 function getMessageKey(msg) {
   if (!msg) return null;
@@ -110,17 +131,24 @@ class ChatErrorBoundary extends React.Component {
                   <div
                     className={`msg-bubble max-w-[85%] sm:max-w-xs md:max-w-md min-w-0 p-2.5 sm:p-3 rounded-2xl ${safe.direction === 'inbound' ? 'bg-gray-200 text-gray-900' : 'bg-blue-500 text-white'}`}
                   >
-                    <p className="msg-body">
-                      {safe.text}
-                    </p>
-                    {safe.direction === 'outbound' && safe.attachments && safe.attachments.length > 0 && (
+                    {safe.text && (
+                      <p className="msg-body">
+                        {safe.text}
+                      </p>
+                    )}
+                    {safe.attachments && safe.attachments.length > 0 && (
                       <div className="mt-2 space-y-1">
                         {safe.attachments.map((att, idx) => (
-                          <div key={idx} className="flex items-center gap-2 bg-white/20 rounded px-2 py-1">
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => downloadChatAttachment(safe.id, idx, att.name)}
+                            className="flex items-center gap-2 bg-white/20 rounded px-2 py-1 w-full text-left hover:bg-white/30 transition"
+                          >
                             <Paperclip className="h-3 w-3 flex-shrink-0" />
-                            <span className="text-xs truncate">{att.name}</span>
+                            <span className="text-xs truncate underline">{att.name}</span>
                             <span className="text-xs opacity-70">{(att.size / 1024).toFixed(1)} KB</span>
-                          </div>
+                          </button>
                         ))}
                       </div>
                     )}
@@ -409,17 +437,24 @@ function ChatShell({
               <div
                 className={`msg-bubble max-w-[85%] sm:max-w-xs md:max-w-md min-w-0 p-2.5 sm:p-3 rounded-2xl ${safe.direction === 'inbound' ? 'bg-gray-200 text-gray-900' : (pendingTempIds.has(safe.id) || safe.status === 'pending') ? 'bg-orange-100 text-gray-900' : 'bg-blue-500 text-white'}`}
               >
-                <p className="msg-body">
-                  {safe.text}
-                </p>
-                {safe.direction === 'outbound' && safe.attachments && safe.attachments.length > 0 && (
+                {safe.text && (
+                  <p className="msg-body">
+                    {safe.text}
+                  </p>
+                )}
+                {safe.attachments && safe.attachments.length > 0 && (
                   <div className="mt-2 space-y-1">
                     {safe.attachments.map((att, idx) => (
-                      <div key={idx} className="flex items-center gap-2 bg-white/20 rounded px-2 py-1">
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => downloadChatAttachment(safe.id, idx, att.name)}
+                        className="flex items-center gap-2 bg-white/20 rounded px-2 py-1 w-full text-left hover:bg-white/30 transition"
+                      >
                         <Paperclip className="h-3 w-3 flex-shrink-0" />
-                        <span className="text-xs truncate">{att.name}</span>
+                        <span className="text-xs truncate underline">{att.name}</span>
                         <span className="text-xs opacity-70">{(att.size / 1024).toFixed(1)} KB</span>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 )}
