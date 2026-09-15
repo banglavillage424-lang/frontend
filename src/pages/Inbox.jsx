@@ -1212,7 +1212,7 @@ function ConversationPage() {
     }
   }, [conversation?.aiEnabled]);
 
-  const sendChannelMessageSafe = async (channel, conversationId, text) => {
+  const sendChannelMessageSafe = async (channel, conversationId, text, attachments) => {
     const normalizedChannel = String(channel || "").trim().toLowerCase();
     if (normalizedChannel === 'email') {
       const customerEmail = conversation?.customer?.email || conversation?.customer?.external_customer_id || '';
@@ -1222,6 +1222,12 @@ function ConversationPage() {
         subject: 'Re: Support Request',
         text,
         clientMessageId: crypto.randomUUID(),
+        ...(Array.isArray(attachments) && attachments.length > 0 ? { attachments: attachments.map(a => ({
+          name: a.name,
+          size: a.size,
+          type: a.type,
+          dataUrl: a.dataUrl,
+        })) } : {}),
       });
     }
     if (normalizedChannel === 'messenger') {
@@ -1607,7 +1613,7 @@ function ConversationPage() {
         await approveAndSendAiReply(aiDraft.aiReplyId, textToSend);
       } else {
         const channel = conversation?.channel || 'messenger';
-        await sendChannelMessageSafe(channel, conversation.id, textToSend);
+        await sendChannelMessageSafe(channel, conversation.id, textToSend, attachments);
       }
       setAiDraft(null);
       setEditingDraft(false);
@@ -1729,7 +1735,7 @@ function ConversationPage() {
     setNewMessage("");
 
     try {
-      const result = await sendChannelMessageSafe(channel, conversation.id, messageText);
+      const result = await sendChannelMessageSafe(channel, conversation.id, messageText, attachments);
 
       if (!result.success) {
         setError(result.message || "Failed to send message.");
@@ -1883,6 +1889,7 @@ function CustomerDetailsPage() {
 }
 
 export default Inbox;
+
 
 
 
