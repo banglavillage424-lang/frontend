@@ -16,6 +16,9 @@ import MessengerCallback from './pages/MessengerCallback';
 import BotConfig from './pages/BotConfig';
 import BotDashboard from './pages/BotDashboard';
 import AiApprovalQueue from './pages/AiApprovalQueue';
+import Signup from './pages/Signup';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
 
 const ProtectedRoute = ({ children }) => {
   const { session, persistentToken, loading } = useAuth();
@@ -44,6 +47,9 @@ const AppRoutes = () => {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/signup" element={<Signup />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/" element={<DashboardLayout />}>
         <Route index element={
           <ProtectedRoute><Dashboard /></ProtectedRoute>

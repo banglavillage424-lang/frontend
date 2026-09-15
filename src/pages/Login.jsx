@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth, supabase } from '../contexts/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 
 const Login = () => {
   const { user, loading, loginWithGoogle, createPersistentSession, authError, clearAuthError, retrySession } = useAuth();
@@ -8,6 +8,7 @@ const Login = () => {
   const [error, setError] = useState(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [supabaseMissing, setSupabaseMissing] = useState(!supabase);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     console.log('[Login] Auth redirect check:', { user: !!user, loading, authenticated: !!user && !loading });
@@ -73,7 +74,15 @@ const Login = () => {
         password,
       });
 
-      if (error) throw error;
+      if (error) {
+        if (error.message === 'Invalid login credentials') {
+          throw new Error('Invalid email or password.');
+        }
+        if (error.message === 'Email not confirmed') {
+          throw new Error('Please confirm your email address before signing in.');
+        }
+        throw error;
+      }
 
       if (data.session) {
         try {
@@ -123,7 +132,7 @@ const Login = () => {
           )}
 
           {!supabaseMissing && (
-            <form onSubmit={handleEmailLogin} className="space-y-4 mb-6">
+            <form onSubmit={handleEmailLogin} className="space-y-4 mb-2">
               <div>
                 <input
                   type="email"
@@ -133,14 +142,21 @@ const Login = () => {
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
-              <div>
+              <div className="relative">
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   name="password"
                   placeholder="Password"
                   required
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                >
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
               </div>
               <button
                 type="submit"
@@ -150,6 +166,14 @@ const Login = () => {
                 {isConnecting ? 'Signing in...' : 'Sign in with Email'}
               </button>
             </form>
+          )}
+
+          {!supabaseMissing && (
+            <div className="text-right mb-4">
+              <Link to="/forgot-password" className="text-sm text-indigo-600 hover:underline">
+                Forgot password?
+              </Link>
+            </div>
           )}
 
           {!supabaseMissing && (
@@ -176,6 +200,13 @@ const Login = () => {
                 </svg>
                 Continue with Google
               </button>
+
+              <p className="text-sm text-gray-600 mt-4">
+                Create an account?{' '}
+                <Link to="/signup" className="text-indigo-600 hover:underline">
+                  Create account
+                </Link>
+              </p>
             </>
           )}
         </div>
