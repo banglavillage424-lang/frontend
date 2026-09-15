@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../contexts/AuthContext';
 
@@ -10,6 +10,7 @@ const Signup = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState(null);
+  const [passwordError, setPasswordError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmationRequired, setConfirmationRequired] = useState(false);
 
@@ -22,6 +23,7 @@ const Signup = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
+    setPasswordError(null);
 
     if (!email || !password || !confirmPassword) {
       setError('Please fill in all fields.');
@@ -30,6 +32,11 @@ const Signup = () => {
 
     if (password !== confirmPassword) {
       setError('Passwords do not match.');
+      return;
+    }
+
+    if (password.length < 6) {
+      setPasswordError('Password should be at least 6 characters.');
       return;
     }
 
@@ -54,7 +61,12 @@ const Signup = () => {
         setConfirmationRequired(true);
       }
     } catch (e) {
-      setError('An unexpected error occurred. Please try again.');
+      const err = e;
+      if (err?.code === 'weak_password' || err?.weak_password?.reasons?.includes('length')) {
+        setError('Password should be at least 6 characters.');
+      } else {
+        setError(err?.message || 'An unexpected error occurred. Please try again.');
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -99,7 +111,7 @@ const Signup = () => {
               <input
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => { setError(null); setPasswordError(null); setEmail(e.target.value); }}
                 placeholder="Email address"
                 required
                 className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -109,7 +121,7 @@ const Signup = () => {
               <input
                 type={showPassword ? 'text' : 'password'}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => { setError(null); setPasswordError(null); setPassword(e.target.value); }}
                 placeholder="Password"
                 required
                 className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -122,11 +134,16 @@ const Signup = () => {
                 {showPassword ? 'Hide' : 'Show'}
               </button>
             </div>
+            {passwordError && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+                {passwordError}
+              </div>
+            )}
             <div className="relative">
               <input
                 type={showConfirmPassword ? 'text' : 'password'}
                 value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
+                onChange={(e) => { setError(null); setPasswordError(null); setConfirmPassword(e.target.value); }}
                 placeholder="Confirm Password"
                 required
                 className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
