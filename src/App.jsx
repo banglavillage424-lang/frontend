@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import DashboardLayout from './layouts/DashboardLayout';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -19,6 +19,7 @@ import AiApprovalQueue from './pages/AiApprovalQueue';
 import Signup from './pages/Signup';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
+import Landing from './pages/Landing';
 
 const ProtectedRoute = ({ children }) => {
   const { session, persistentToken, loading } = useAuth();
@@ -50,6 +51,7 @@ const AppRoutes = () => {
       <Route path="/signup" element={<Signup />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/" element={<Landing />} />
       <Route path="/" element={<DashboardLayout />}>
         <Route index element={
           <ProtectedRoute><Dashboard /></ProtectedRoute>
