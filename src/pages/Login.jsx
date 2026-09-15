@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { useAuth, supabase } from '../contexts/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
 
@@ -9,6 +9,9 @@ const Login = () => {
   const [isConnecting, setIsConnecting] = useState(false);
   const [supabaseMissing, setSupabaseMissing] = useState(!supabase);
   const [showPassword, setShowPassword] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [resendSuccess, setResendSuccess] = useState(false);
+  const [resendError, setResendError] = useState(null);
 
   useEffect(() => {
     console.log('[Login] Auth redirect check:', { user: !!user, loading, authenticated: !!user && !loading });
@@ -56,6 +59,8 @@ const Login = () => {
     e.preventDefault();
     setError(null);
     clearAuthError();
+    setResendSuccess(false);
+    setResendError(null);
     setIsConnecting(true);
 
     const formData = new FormData(e.target);
@@ -75,11 +80,11 @@ const Login = () => {
       });
 
       if (error) {
-        if (error.message === 'Invalid login credentials') {
+        if (error.message === 'Invalid login credentials' || error.code === 'invalid_credentials') {
           throw new Error('Invalid email or password.');
         }
-        if (error.message === 'Email not confirmed') {
-          throw new Error('Please confirm your email address before signing in.');
+        if (error.message === 'Email not confirmed' || error.code === 'email_not_confirmed') {
+          throw new Error('Please confirm your email address before signing in. Check your inbox for the confirmation email.');
         }
         throw error;
       }
@@ -98,9 +103,41 @@ const Login = () => {
     }
   };
 
+  const handleResendConfirmation = async () => {
+    setResendError(null);
+    setResendSuccess(false);
+    setIsResending(true);
+
+    try {
+      const emailInput = document.querySelector('input[name="email"]');
+      const emailValue = emailInput?.value?.trim() || '';
+
+      if (!emailValue) {
+        setResendError('Please enter your email address above.');
+        setIsResending(false);
+        return;
+      }
+
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: emailValue,
+      });
+
+      if (error) throw error;
+
+      setResendSuccess(true);
+    } catch (e) {
+      setResendError(e.message || 'Failed to resend confirmation email. Please try again.');
+    } finally {
+      setIsResending(false);
+    }
+  };
+
   const handleRetry = () => {
     setError(null);
     clearAuthError();
+    setResendSuccess(false);
+    setResendError(null);
     retrySession();
   };
 
@@ -128,6 +165,28 @@ const Login = () => {
                   Retry
                 </button>
               )}
+            </div>
+          )}
+          {resendSuccess && !supabaseMissing && (
+            <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-lg text-sm text-green-700">
+              Confirmation email sent.
+            </div>
+          )}
+          {resendError && !supabaseMissing && (
+            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+              {resendError}
+            </div>
+          )}
+          {(error?.includes('confirm your email') || error?.includes('Email not confirmed')) && !resendSuccess && !supabaseMissing && (
+            <div className="mb-4 text-center">
+              <button
+                type="button"
+                onClick={handleResendConfirmation}
+                disabled={isResending}
+                className="text-sm text-indigo-600 hover:text-indigo-800 underline disabled:opacity-50"
+              >
+                {isResending ? 'Sending...' : 'Resend confirmation email'}
+              </button>
             </div>
           )}
 
