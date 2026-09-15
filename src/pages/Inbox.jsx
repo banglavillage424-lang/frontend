@@ -157,7 +157,7 @@ class ChatErrorBoundary extends React.Component {
                         {safe.text}
                       </p>
                     )}
-                     <p className{``text-xs mt-1 ${safe.direction === 'inbound' ? 'text-gray-500' : 'text-blue-100'} ${safe.direction === 'inbound' ? 'text-left' : 'text-right'}``}
+                     <p className={`text-xs mt-1 ${safe.direction === 'inbound' ? 'text-gray-500' : 'text-blue-100'} ${safe.direction === 'inbound' ? 'text-left' : 'text-right'}`}>
                       {timeStr}
                     </p>
                   </div>
@@ -443,35 +443,20 @@ function ChatShell({
                 className={`msg-bubble max-w-[85%] sm:max-w-xs md:max-w-md min-w-0 p-2.5 sm:p-3 rounded-2xl ${safe.direction === 'inbound' ? 'bg-gray-200 text-gray-900' : (pendingTempIds.has(safe.id) || safe.status === 'pending') ? 'bg-orange-100 text-gray-900' : 'bg-blue-500 text-white'}`}
               >
                  {safe.attachments && safe.attachments.length > 0 && (
-<>
-{safe.attachments.map((att, idx) => (
-<button
-key={idx}
-onClick={() => downloadChatAttachment(safe.id, idx, att.name)}
-className=\
-flex
-items-center
-gap-1
-mb-1\
->
-<Paperclip className=\
-h-4
-w-4\ />
-<span className=\
-text-xs
-truncate\>{att.name}</span>
-</button>
-))
-</>
-  )
-{safe.text && (
-<p className=\
-msg-body\>
-{safe.text}
-</p>
-)
-</>
-  )
+                   <>
+                     {safe.attachments.map((att, idx) => (
+                       <button key={idx} onClick={() => downloadChatAttachment(safe.id, idx, att.name)} className="flex items-center gap-1 mb-1">
+                         <Paperclip className="h-4 w-4" />
+                         <span className="text-xs truncate">{att.name}</span>
+                       </button>
+                     ))}
+                   </>
+                 )}
+                 {safe.text && (
+                   <p className="msg-body">
+                     {safe.text}
+                   </p>
+                 )}
                 {(pendingTempIds.has(safe.id) || safe.status === 'pending') && (
                   <span className="text-xs opacity-70">Sending...</span>
                 )}
@@ -1766,7 +1751,9 @@ function ConversationPage() {
         dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
         setAttachments([]);
       }
+      dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
       setAttachments([]);
+      await refreshMessages();
       return;
     }
 
