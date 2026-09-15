@@ -272,10 +272,17 @@ function chatReducer(state, action) {
     case ACTIONS.UPDATE_MESSAGE:
       return {
         ...state,
-        messages: state.messages.map(m => m.id === action.payload.id ? action.payload : m)
+        messages: state.messages.map(m =>
+          (m.client_message_id && action.payload.client_message_id && m.client_message_id === action.payload.client_message_id) ||
+          String(m.id) === String(action.payload.id)
+            ? action.payload : m
+        )
       };
     case ACTIONS.REMOVE_MESSAGE:
-      return { ...state, messages: state.messages.filter(m => m.id !== action.payload) };
+      return { ...state, messages: state.messages.filter(m =>
+        String(m.id) !== String(action.payload) &&
+        !(m.client_message_id && m.client_message_id === action.payload)
+      ) };
     case ACTIONS.CLEAR:
       return { ...state, messages: [], loading: false };
     default:
@@ -1698,6 +1705,7 @@ function ConversationPage() {
       dispatch({ type: 'ADD_MESSAGES', payload: [optimisticMessage] });
       setNewMessage("");
 
+      let result;
       try {
         console.log('[OUTGOING_UI_REQUEST_START]', {
           conversationId,
@@ -1718,7 +1726,7 @@ function ConversationPage() {
             dataUrlLength: a.dataUrl ? a.dataUrl.length : 0,
           })),
         });
-        const result = await sendEmailFast({
+        result = await sendEmailFast({
           conversationId,
           to: customerEmail,
           subject: 'Re: Support Request',
@@ -1743,17 +1751,25 @@ function ConversationPage() {
         if (!result.success) {
           setError(result.message || "Failed to send message.");
           dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
-          setAttachments([]);
+          const sentAttachments = attachments;
+          setAttachments(prev => prev.filter(a => !sentAttachments.includes(a)));
           return;
         }
       } catch (e) {
         setError(e.message || "Failed to send message. Please try again.");
         dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
-        setAttachments([]);
+        const sentAttachments = attachments;
+        setAttachments(prev => prev.filter(a => !sentAttachments.includes(a)));
+        return;
       }
-      dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
-      setAttachments([]);
-      await refreshMessages();
+      dispatch({ type: 'UPDATE_MESSAGE', payload: {
+        ...optimisticMessage,
+        id: (result && result.id) || optimisticMessage.id,
+        status: (result && result.status) || 'pending',
+        client_message_id: (result && result.clientMessageId) || clientMessageId,
+      } });
+      const sentAttachments = attachments;
+      setAttachments(prev => prev.filter(a => !sentAttachments.includes(a)));
       return;
     }
 
