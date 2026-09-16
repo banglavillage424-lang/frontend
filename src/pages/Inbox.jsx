@@ -211,25 +211,31 @@ function deduplicateAndSort(messages) {
   return result.sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
 }
 
-function replaceOptimisticMessages(messages, incoming) {
+function replaceOptimisticMessages(messages, incoming, confirmedClientIds = new Set()) {
   const incomingByClientId = new Map();
   for (const raw of incoming) {
     const msg = safeMsg(raw);
     if (!msg || !msg.client_message_id) continue;
     incomingByClientId.set(msg.client_message_id, msg);
   }
-  if (incomingByClientId.size === 0) return messages;
+
+  if (incomingByClientId.size === 0 && confirmedClientIds.size === 0) {
+    return messages;
+  }
+
   return messages.filter(m => {
     const safe = safeMsg(m);
-    return !(safe && safe.client_message_id && incomingByClientId.has(safe.client_message_id));
+    if (!safe) return true;
+    const hasIncomingMatch = safe.client_message_id && incomingByClientId.has(safe.client_message_id);
+    const isConfirmed = safe.client_message_id && confirmedClientIds.has(safe.client_message_id) && !safe.externalId && !safe.gmailMessageId;
+    return !(hasIncomingMatch || isConfirmed);
   });
 }
 
-function mergeMessages(current, incoming) {
-  const replaced = replaceOptimisticMessages(current, incoming);
+function mergeMessages(current, incoming, confirmedClientIds = new Set()) {
+  const replaced = replaceOptimisticMessages(current, incoming, confirmedClientIds);
   const merged = [...replaced];
   const existingKeys = new Set(merged.map(getMessageKey));
-
   for (const raw of incoming) {
     const msg = safeMsg(raw);
     if (!msg) continue;
@@ -239,7 +245,6 @@ function mergeMessages(current, incoming) {
       existingKeys.add(key);
     }
   }
-
   return merged.sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
 }
 
@@ -256,17 +261,19 @@ function chatReducer(state, action) {
   switch (action.type) {
     case ACTIONS.INIT: {
       const sorted = deduplicateAndSort(action.payload);
-      return { ...state, messages: sorted, loading: false, error: null };
+      return { ...state, messages: sorted, loading: false, error: null, confirmedClientIds: new Set() };
     }
     case ACTIONS.ADD_MESSAGES: {
       const newMessages = action.payload.map(safeMsg).filter(Boolean);
-      const base = replaceOptimisticMessages(state.messages, newMessages);
+      const confirmed = state.confirmedClientIds || new Set();
+      const base = replaceOptimisticMessages(state.messages, newMessages, confirmed);
       return { ...state, messages: deduplicateAndSort([...base, ...newMessages]) };
     }
     case ACTIONS.MERGE_MESSAGES: {
       const serverMessages = action.payload.map(safeMsg).filter(Boolean);
-      const base = replaceOptimisticMessages(state.messages, serverMessages);
-      const merged = mergeMessages(base, serverMessages);
+      const confirmed = state.confirmedClientIds || new Set();
+      const base = replaceOptimisticMessages(state.messages, serverMessages, confirmed);
+      const merged = mergeMessages(base, serverMessages, confirmed);
       return { ...state, messages: deduplicateAndSort(merged) };
     }
     case ACTIONS.UPDATE_MESSAGE:
@@ -278,13 +285,17 @@ function chatReducer(state, action) {
             ? action.payload : m
         )
       };
-    case ACTIONS.REMOVE_MESSAGE:
-      return { ...state, messages: state.messages.filter(m =>
+    case ACTIONS.REMOVE_MESSAGE: {
+      const filtered = state.messages.filter(m =>
         String(m.id) !== String(action.payload) &&
-        !(m.client_message_id && m.client_message_id === action.payload)
-      ) };
+        !(m.client_message_id && action.payload && m.client_message_id === action.payload && !m.externalId && !m.gmailMessageId)
+      );
+      const confirmed = new Set(state.confirmedClientIds || []);
+      confirmed.add(action.payload);
+      return { ...state, messages: filtered, confirmedClientIds: confirmed };
+    }
     case ACTIONS.CLEAR:
-      return { ...state, messages: [], loading: false };
+      return { ...state, messages: [], loading: false, confirmedClientIds: new Set() };
     default:
       return state;
   }
@@ -295,6 +306,7 @@ function useChatStore(initialMessages = []) {
     messages: initialMessages,
     loading: true,
     error: null,
+    confirmedClientIds: new Set(),
   });
 
   return { state, dispatch, ACTIONS };
@@ -447,7 +459,7 @@ function ChatShell({
           return (
             <div key={safe.id} className={`flex min-w-0 ${safe.direction === 'inbound' ? 'justify-start' : 'justify-end'}`}>
               <div
-                className={`msg-bubble max-w-[85%] sm:max-w-xs md:max-w-md min-w-0 p-2.5 sm:p-3 rounded-2xl ${safe.direction === 'inbound' ? 'bg-gray-200 text-gray-900' : (pendingTempIds.has(safe.id) || safe.status === 'pending') ? 'bg-orange-100 text-gray-900' : 'bg-blue-500 text-white'}`}
+                className={`msg-bubble max-w-[85%] sm:max-w-xs md:max-w-md min-w-0 p-2.5 sm:p-3 rounded-2xl ${safe.direction === 'inbound' ? 'bg-gray-200 text-gray-900' : pendingTempIds.has(safe.id) ? 'bg-orange-100 text-gray-900' : 'bg-blue-500 text-white'}`}
               >
                  {safe.attachments && safe.attachments.length > 0 && (
                    <>
@@ -464,7 +476,7 @@ function ChatShell({
                      {safe.text}
                    </p>
                  )}
-                {(pendingTempIds.has(safe.id) || safe.status === 'pending') && (
+                {pendingTempIds.has(safe.id) && (
                   <span className="text-xs opacity-70">Sending...</span>
                 )}
                 <p className={`text-xs mt-1 ${safe.direction === 'inbound' ? 'text-gray-500' : 'text-blue-100'} ${safe.direction === 'inbound' ? 'text-left' : 'text-right'}`}>
@@ -1507,7 +1519,9 @@ function ConversationPage() {
 
   const refreshMessages = useCallback(async () => {
     console.log('[CHAT_REFRESH] start', { conversationId, messageCount: chatState.messages.length, refreshing: refreshingRef.current });
-    if (!conversationId || refreshingRef.current || !mountedRef.current) return;
+    if (!conversationId || refreshingRef.current || !mountedRef.current) {
+      return;
+    }
     const version = ++pollVersionRef.current;
     refreshingRef.current = true;
     try {
@@ -1734,24 +1748,25 @@ function ConversationPage() {
 
         if (!result.success) {
           setError(result.message || "Failed to send message.");
-          dispatch({ type: 'REMOVE_MESSAGE', payload: tempId });
+          dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
           setPendingTempIds(prev => { const next = new Set(prev); next.delete(tempId); return next; });
           return;
         }
       } catch (e) {
         setError(e.message || "Failed to send message. Please try again.");
-        dispatch({ type: 'REMOVE_MESSAGE', payload: tempId });
+        dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
         setPendingTempIds(prev => { const next = new Set(prev); next.delete(tempId); return next; });
         return;
       }
 
-      dispatch({ type: 'REMOVE_MESSAGE', payload: tempId });
+      dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
       setPendingTempIds(prev => { const next = new Set(prev); next.delete(tempId); return next; });
       await refreshMessages();
       return;
     }
 
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    const clientMessageId = crypto.randomUUID();
     setPendingTempIds(prev => new Set([...prev, tempId]));
 
     const optimisticMessage = {
@@ -1759,7 +1774,7 @@ function ConversationPage() {
       text: outgoingText,
       direction: 'outbound',
       timestamp: new Date().toISOString(),
-      client_message_id: crypto.randomUUID()
+      client_message_id: clientMessageId
     };
     dispatch({ type: 'ADD_MESSAGES', payload: [optimisticMessage] });
     setAttachments([]);
@@ -1770,7 +1785,7 @@ function ConversationPage() {
 
       if (!result.success) {
         setError(result.message || "Failed to send message.");
-        dispatch({ type: 'REMOVE_MESSAGE', payload: tempId });
+        dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
         setPendingTempIds(prev => {
           const next = new Set(prev);
           next.delete(tempId);
@@ -1780,7 +1795,7 @@ function ConversationPage() {
       }
 
       console.log('[CHAT_SEND] success', { conversationId, tempId });
-      dispatch({ type: 'REMOVE_MESSAGE', payload: tempId });
+      dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
       setPendingTempIds(prev => {
         const next = new Set(prev);
         next.delete(tempId);
@@ -1790,7 +1805,7 @@ function ConversationPage() {
     } catch (e) {
       console.log('[CHAT_SEND] error', { conversationId, error: e.message });
       setError(e.message || "Failed to send message. Please try again.");
-      dispatch({ type: 'REMOVE_MESSAGE', payload: tempId });
+      dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
       setPendingTempIds(prev => {
         const next = new Set(prev);
         next.delete(tempId);
