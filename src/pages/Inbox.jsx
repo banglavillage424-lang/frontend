@@ -528,3 +528,5 @@ function CustomerDetailsPage() {
 }
 
 export default Inbox;
+
+// Fix applied by Kilo
