@@ -385,8 +385,18 @@ function ChatShell({
   showBotPanel,
   onSetShowBotPanel,
 }) {
+  const chatContainerRef = useRef(null);
+  const initialScrollDoneRef = useRef(false);
   console.log('[CHAT_SHELL] render', { conversationId, messageCount: chatState.messages.length });
 
+
+  useLayoutEffect(() => {
+    if (!chatContainerRef.current || chatState.messages.length === 0 || initialScrollDoneRef.current) {
+      return;
+    }
+    initialScrollDoneRef.current = true;
+    chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+  }, [chatState.messages.length, conversationId]);
   if (!conversation) {
     return (
       <div className="flex flex-col h-full bg-white rounded-lg shadow-md overflow-hidden">
@@ -398,6 +408,7 @@ function ChatShell({
   }
 
   const ch = normalizeChannel(conversation?.channel);
+
 
   return (
     <div className="flex flex-col h-full bg-white rounded-lg shadow-md overflow-hidden">
@@ -746,9 +757,11 @@ function ChatShell({
           </button>
         </div>
       </div>
+
     </div>
   );
 }
+
 
 function PendingAiSuggestionCard({ suggestion, onAccept, onReject, processing }) {
   const [editing, setEditing] = useState(false);
@@ -1117,8 +1130,6 @@ function ConversationPage() {
   const navigate = useNavigate();
 
   const messagesEndRef = useRef(null);
-  const chatContainerRef = useRef(null);
-  const initialScrollDoneRef = useRef(false);
   const mountedRef = useRef(true);
   const chatShellMountedRef = useRef(false);
   const refreshingRef = useRef(false);
@@ -1513,13 +1524,6 @@ function ConversationPage() {
     }
   }, [chatState.messages.length]);
 
-  useLayoutEffect(() => {
-    if (!chatContainerRef.current || chatState.messages.length === 0 || initialScrollDoneRef.current) {
-      return;
-    }
-    initialScrollDoneRef.current = true;
-    chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-  }, [chatState.messages.length, conversationId]);
 
   useEffect(() => {
     if (pendingSuggestions.length > 0) {
