@@ -445,7 +445,7 @@ function ChatShell({
           <Link to={`/inbox/details/${conversationId}`} className="text-sm text-blue-500 hover:underline whitespace-nowrap min-h-[36px] inline-flex items-center">Details</Link>
         </div>
       </div>
-      <div className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-4 space-y-3 sm:space-y-4">
+      <div ref={chatContainerRef} className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-4 space-y-3 sm:space-y-4">
         {chatState.messages.map(msg => {
           const safe = safeMsg(msg);
           if (!safe) return null;
@@ -1117,6 +1117,8 @@ function ConversationPage() {
   const navigate = useNavigate();
 
   const messagesEndRef = useRef(null);
+  const chatContainerRef = useRef(null);
+  const initialScrollDoneRef = useRef(false);
   const mountedRef = useRef(true);
   const chatShellMountedRef = useRef(false);
   const refreshingRef = useRef(false);
@@ -1510,6 +1512,14 @@ function ConversationPage() {
       messagesEndRef.current._previousCount = chatState.messages.length;
     }
   }, [chatState.messages.length]);
+
+  useLayoutEffect(() => {
+    if (!chatContainerRef.current || chatState.messages.length === 0 || initialScrollDoneRef.current) {
+      return;
+    }
+    initialScrollDoneRef.current = true;
+    chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+  }, [chatState.messages.length, conversationId]);
 
   useEffect(() => {
     if (pendingSuggestions.length > 0) {
