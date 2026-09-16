@@ -1671,105 +1671,83 @@ function ConversationPage() {
 
     const messageText = newMessage;
     const channel = conversation?.channel || 'messenger';
+    const outgoingAttachments = attachments;
+    const outgoingText = newMessage;
 
     if (channel === 'email') {
       const conversationId = conversation.id;
       const clientMessageId = crypto.randomUUID();
+      const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
       const customerEmail = conversation?.customer?.email || conversation?.customer?.external_customer_id || '';
+
+      // CLEAR STATE IMMEDIATELY after snapshotting
+      setAttachments([]);
+      setNewMessage("");
+
       console.log('[OUTGOING_UI_SEND_CLICK]', {
-        conversationId,
-        clientMessageId,
-        textLength: messageText.length,
+        conversationId, clientMessageId, textLength: outgoingText.length,
       });
       console.log('[OUTGOING_UI_VALIDATION]', {
-        conversationId,
-        clientMessageId,
-        hasConversation: !!conversation,
-        hasConversationId: !!conversationId,
-        hasCustomerEmail: !!customerEmail,
-        textLength: messageText.length,
+        conversationId, clientMessageId, hasConversation: !!conversation,
+        hasConversationId: !!conversationId, hasCustomerEmail: !!customerEmail,
+        textLength: outgoingText.length,
       });
       const optimisticMessage = {
-        id: clientMessageId,
-        text: messageText,
+        id: tempId,
+        text: outgoingText,
         direction: 'outbound',
         timestamp: new Date().toISOString(),
         client_message_id: clientMessageId,
         status: 'pending',
-        attachments: attachments.map(a => ({
-          name: a.name,
-          size: a.size,
-          type: a.type,
+        attachments: outgoingAttachments.map(a => ({
+          name: a.name, size: a.size, type: a.type,
         })),
       };
+      setPendingTempIds(prev => new Set([...prev, tempId]));
       dispatch({ type: 'ADD_MESSAGES', payload: [optimisticMessage] });
-      setNewMessage("");
 
-      let result;
       try {
         console.log('[OUTGOING_UI_REQUEST_START]', {
-          conversationId,
-          clientMessageId,
-          recipient: customerEmail,
-          textLength: messageText.length,
+          conversationId, clientMessageId, recipient: customerEmail,
+          textLength: outgoingText.length,
         });
         console.log('[ATTACHMENT_TRACE] frontend_send', {
-          conversationId,
-          clientMessageId,
-          recipient: customerEmail,
-          attachmentCount: attachments.length,
-          attachments: attachments.map(a => ({
-            name: a.name,
-            size: a.size,
-            type: a.type,
-            hasDataUrl: !!a.dataUrl,
-            dataUrlLength: a.dataUrl ? a.dataUrl.length : 0,
+          conversationId, clientMessageId, recipient: customerEmail,
+          attachmentCount: outgoingAttachments.length,
+          attachments: outgoingAttachments.map(a => ({
+            name: a.name, size: a.size, type: a.type,
+            hasDataUrl: !!a.dataUrl, dataUrlLength: a.dataUrl ? a.dataUrl.length : 0,
           })),
         });
-        result = await sendEmailFast({
-          conversationId,
-          to: customerEmail,
-          subject: 'Re: Support Request',
-          text: messageText,
-          clientMessageId,
-          attachments: attachments.map(a => ({
-            name: a.name,
-            size: a.size,
-            type: a.type,
-            dataUrl: a.dataUrl,
+        const result = await sendEmailFast({
+          conversationId, to: customerEmail, subject: 'Re: Support Request',
+          text: outgoingText, clientMessageId,
+          attachments: outgoingAttachments.map(a => ({
+            name: a.name, size: a.size, type: a.type, dataUrl: a.dataUrl,
           })),
         });
 
         console.log('[OUTGOING_UI_RESPONSE]', {
-          conversationId,
-          clientMessageId,
-          success: result.success,
-          status: result.data?.status,
-          messageId: result.data?.id,
+          conversationId, clientMessageId, success: result.success,
+          status: result.data?.status, messageId: result.data?.id,
         });
 
         if (!result.success) {
           setError(result.message || "Failed to send message.");
-          dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
-          const sentAttachments = attachments;
-          setAttachments(prev => prev.filter(a => !sentAttachments.includes(a)));
+          dispatch({ type: 'REMOVE_MESSAGE', payload: tempId });
+          setPendingTempIds(prev => { const next = new Set(prev); next.delete(tempId); return next; });
           return;
         }
       } catch (e) {
         setError(e.message || "Failed to send message. Please try again.");
-        dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
-        const sentAttachments = attachments;
-        setAttachments(prev => prev.filter(a => !sentAttachments.includes(a)));
+        dispatch({ type: 'REMOVE_MESSAGE', payload: tempId });
+        setPendingTempIds(prev => { const next = new Set(prev); next.delete(tempId); return next; });
         return;
       }
-      dispatch({ type: 'UPDATE_MESSAGE', payload: {
-        ...optimisticMessage,
-        id: (result && result.id) || optimisticMessage.id,
-        status: (result && result.status) || 'pending',
-        client_message_id: (result && result.clientMessageId) || clientMessageId,
-      } });
-      const sentAttachments = attachments;
-      setAttachments(prev => prev.filter(a => !sentAttachments.includes(a)));
+
+      dispatch({ type: 'REMOVE_MESSAGE', payload: tempId });
+      setPendingTempIds(prev => { const next = new Set(prev); next.delete(tempId); return next; });
+      await refreshMessages();
       return;
     }
 
@@ -1778,16 +1756,17 @@ function ConversationPage() {
 
     const optimisticMessage = {
       id: tempId,
-      text: messageText,
+      text: outgoingText,
       direction: 'outbound',
       timestamp: new Date().toISOString(),
       client_message_id: crypto.randomUUID()
     };
     dispatch({ type: 'ADD_MESSAGES', payload: [optimisticMessage] });
+    setAttachments([]);
     setNewMessage("");
 
     try {
-      const result = await sendChannelMessageSafe(channel, conversation.id, messageText, attachments);
+      const result = await sendChannelMessageSafe(channel, conversation.id, outgoingText, outgoingAttachments);
 
       if (!result.success) {
         setError(result.message || "Failed to send message.");
