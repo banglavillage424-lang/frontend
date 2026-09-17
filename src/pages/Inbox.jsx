@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef, useCallback, useMemo, useReducer, useLayoutEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, useReducer, useLayoutEffect } from 'react';
 import { Routes, Route, Link, useNavigate, useParams, Navigate } from 'react-router-dom';
 import {
   getConversations,
@@ -387,16 +387,37 @@ function ChatShell({
 }) {
   const chatContainerRef = useRef(null);
   const initialScrollDoneRef = useRef(false);
+  const lastConversationIdRef = useRef(null);
   console.log('[CHAT_SHELL] render', { conversationId, messageCount: chatState.messages.length });
 
-
+  // Reset scroll state when conversation changes
   useLayoutEffect(() => {
-    if (!chatContainerRef.current || chatState.messages.length === 0 || initialScrollDoneRef.current) {
+    if (conversationId !== lastConversationIdRef.current) {
+      initialScrollDoneRef.current = false;
+      lastConversationIdRef.current = conversationId;
+    }
+  }, [conversationId]);
+
+  // Scroll to bottom after messages render for a new conversation
+  useLayoutEffect(() => {
+    if (!chatContainerRef.current || chatState.messages.length === 0 || chatState.loading || initialScrollDoneRef.current) {
       return;
     }
+    console.log('[CHAT_SCROLL]', {
+      conversationId,
+      scrollTop: chatContainerRef.current.scrollTop,
+      scrollHeight: chatContainerRef.current.scrollHeight,
+      clientHeight: chatContainerRef.current.clientHeight,
+    });
     initialScrollDoneRef.current = true;
     chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-  }, [chatState.messages.length, conversationId]);
+    console.log('[CHAT_SCROLL_AFTER]', {
+      conversationId,
+      scrollTop: chatContainerRef.current.scrollTop,
+      scrollHeight: chatContainerRef.current.scrollHeight,
+      clientHeight: chatContainerRef.current.clientHeight,
+    });
+  }, [chatState.messages.length, chatState.loading, conversationId]);
   if (!conversation) {
     return (
       <div className="flex flex-col h-full bg-white rounded-lg shadow-md overflow-hidden">
@@ -1327,6 +1348,11 @@ function ConversationPage() {
       console.error('Failed to load AI suggestions:', e);
     }
   }, [conversationId]);
+
+  // Clear messages when switching conversations so scroll targets the new conversation's messages
+  useEffect(() => {
+    dispatch({ type: 'CLEAR' });
+  }, [conversationId, dispatch]);
 
   useEffect(() => {
     const fetchConversation = async () => {
