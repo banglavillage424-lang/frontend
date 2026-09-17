@@ -1349,15 +1349,13 @@ function ConversationPage() {
     }
   }, [conversationId]);
 
-  // Clear messages when switching conversations so scroll targets the new conversation's messages
-  useEffect(() => {
-    dispatch({ type: 'CLEAR' });
-  }, [conversationId, dispatch]);
-
   useEffect(() => {
     const fetchConversation = async () => {
       console.log('[CHAT_FETCH] start', { conversationId, isInitialLoad: !chatShellMountedRef.current });
       if (!conversationId) return;
+
+      // Clear old messages so scroll targets the new conversation
+      dispatch({ type: 'CLEAR' });
 
       try {
         const [convo, msgs] = await Promise.all([
