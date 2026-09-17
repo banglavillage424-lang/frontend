@@ -354,3 +354,15 @@ export const rejectAiReply = async (id) => {
 export const retryAiReplySend = async (id) => {
   return authFetch(`/api/ai-replies/${id}/retry-send`, { method: 'POST' });
 };
+
+
+export const sendEmailFast = async ({ conversationId, to, subject, text, clientMessageId, attachments }) => {
+  return authFetch('/api/channels/email/send-fast', {
+    method: 'POST',
+    body: JSON.stringify({ conversationId, to, subject, text, clientMessageId, attachments }),
+  });
+};
+
+export const getAiRepliesForConversation = async (conversationId) => {
+  return authFetch(`/api/ai-replies?conversationId=${conversationId}`);
+};
