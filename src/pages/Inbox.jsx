@@ -20,7 +20,7 @@ import { getFriendlyAiError } from '../utils/aiErrors.js';
 import { API_BASE } from '../config';
 
 
-import { Search, Paperclip, Send, Mail, Loader2, RefreshCw, Check, X, Edit3, Wand2, Sparkles, AlertCircle } from 'lucide-react';
+import { Search, Paperclip, Send, Mail, Loader2, RefreshCw, Check, X, Edit3, Wand2, Sparkles, AlertCircle, ArrowDown } from 'lucide-react';
 
 
 const downloadChatAttachment = async (messageId, attachmentIndex, attachmentName) => {
@@ -388,6 +388,7 @@ function ChatShell({
   const chatContainerRef = useRef(null);
   const initialScrollDoneRef = useRef(false);
   const lastConversationIdRef = useRef(null);
+  const [isNearBottom, setIsNearBottom] = useState(true);
   console.log('[CHAT_SHELL] render', { conversationId, messageCount: chatState.messages.length });
 
   // Reset scroll state when conversation changes
@@ -395,8 +396,31 @@ function ChatShell({
     if (conversationId !== lastConversationIdRef.current) {
       initialScrollDoneRef.current = false;
       lastConversationIdRef.current = conversationId;
+      setIsNearBottom(true);
     }
   }, [conversationId]);
+
+  // Track whether user is near bottom
+  useEffect(() => {
+    const container = chatContainerRef.current;
+    if (!container) return;
+
+    const handleScroll = () => {
+      const { scrollTop, scrollHeight, clientHeight } = container;
+      const nearBottom = scrollHeight - scrollTop - clientHeight <= 40;
+      setIsNearBottom(nearBottom);
+    };
+
+    handleScroll();
+    container.addEventListener('scroll', handleScroll, { passive: true });
+    return () => container.removeEventListener('scroll', handleScroll);
+  }, [conversationId]);
+
+  const scrollToBottom = useCallback(() => {
+    const container = chatContainerRef.current;
+    if (!container) return;
+    container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+  }, []);
 
   // Scroll to bottom after messages render for a new conversation
   useLayoutEffect(() => {
@@ -477,7 +501,7 @@ function ChatShell({
           <Link to={`/inbox/details/${conversationId}`} className="text-sm text-blue-500 hover:underline whitespace-nowrap min-h-[36px] inline-flex items-center">Details</Link>
         </div>
       </div>
-      <div ref={chatContainerRef} className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-4 space-y-3 sm:space-y-4">
+      <div ref={chatContainerRef} className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-4 space-y-3 sm:space-y-4 relative">
         {chatState.messages.map(msg => {
           const safe = safeMsg(msg);
           if (!safe) return null;
@@ -531,7 +555,16 @@ function ChatShell({
 
         <div ref={messagesEndRef} />
 
-        
+        {!isNearBottom && (
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 inline-flex items-center justify-center w-8 h-8 rounded-full bg-white border border-gray-200 shadow-md text-gray-600 hover:text-gray-900 hover:border-gray-300"
+            aria-label="Scroll to latest messages"
+          >
+            <ArrowDown className="h-4 w-4" />
+          </button>
+        )}
       </div>
       <div className="border-t">
         {(showBotPanel || pendingSuggestions.length > 0 || aiLoading || aiDraft || aiError) && (
