@@ -58,10 +58,11 @@ function formatFileSize(bytes) {
 function getMessageKey(msg) {
   if (!msg) return null;
   return (
-    msg.client_message_id ||
     msg.externalId ||
     msg.external_message_id ||
     msg.gmailMessageId ||
+    msg.gmail_message_id ||
+    msg.client_message_id ||
     msg.id ||
     msg.timestamp + "|" + msg.sender
   );
@@ -69,14 +70,16 @@ function getMessageKey(msg) {
 
 function safeMsg(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = raw.id || raw.externalId || raw.external_message_id || raw.gmailMessageId;
+  const externalId = raw.externalId || raw.external_message_id;
+  const gmailMessageId = raw.gmailMessageId || raw.gmail_message_id;
+  const id = raw.id || externalId || gmailMessageId;
   if (!id) return null;
   const text = typeof raw.text === 'string' ? raw.text : '';
   const direction = raw.direction === 'outbound' ? 'outbound' : 'inbound';
   const timestamp = typeof raw.timestamp === 'string' && !isNaN(Date.parse(raw.timestamp))
     ? raw.timestamp
     : new Date().toISOString();
-  return { ...raw, id, text, direction, timestamp };
+  return { ...raw, id, externalId, gmailMessageId, text, direction, timestamp };
 }
 
 function normalizeEmailMessageRow(raw) {
