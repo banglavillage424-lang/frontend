@@ -10,6 +10,7 @@ import KnowledgeBase from './pages/KnowledgeBase';
 import Channels from './pages/Channels';
 import AIAgent from './pages/AIAgent';
 import Settings from './pages/Settings';
+import Donate from './pages/Donate';
 import Login from './pages/Login';
 import GmailCallback from './pages/GmailCallback';
 import MessengerCallback from './pages/MessengerCallback';
@@ -75,6 +76,9 @@ const AppRoutes = () => {
         <Route path="settings" element={
           <ProtectedRoute><Settings /></ProtectedRoute>
         } />
+        <Route path="donate" element={
+          <ProtectedRoute><Donate /></ProtectedRoute>
+        } />
         <Route path="settings/callback/gmail" element={<GmailCallback />} />
         <Route path="settings/callback/messenger" element={<MessengerCallback />} />
       </Route>
@@ -91,3 +95,4 @@ function App() {
 }
 
 export default App;
+

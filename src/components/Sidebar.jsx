@@ -2,7 +2,7 @@ import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   HomeIcon, BookIcon, UsersIcon, MessageSquareIcon,
-  SettingsIcon, SparkIcon, LogoutIcon, GlobeIcon, MessageCircleIcon, BotIcon, CheckCircleIcon,
+  SettingsIcon, SparkIcon, LogoutIcon, GlobeIcon, MessageCircleIcon, BotIcon, CheckCircleIcon, GiftIcon,
 } from './Icons';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -16,6 +16,7 @@ const navigation = [
   { name: 'Bot Config', to: '/bot-config', icon: BotIcon },
   { name: 'AI Approval Queue', to: '/ai-approval-queue', icon: CheckCircleIcon },
   { name: 'Settings', to: '/settings', icon: SettingsIcon },
+  { name: 'Donate', to: '/donate', icon: GiftIcon },
 ];
 
 const Sidebar = ({ open, onClose }) => {
@@ -81,3 +82,4 @@ const Sidebar = ({ open, onClose }) => {
 };
 
 export default Sidebar;
+

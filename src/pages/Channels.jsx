@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { connectMessenger, getMessengerStatus, disconnectMessenger, connectGmail, getGmailStatus, disconnectGmail } from '../api/api';
-import { MailIcon, GlobeIcon, SmsIcon, MessageCircleIcon } from '../components/Icons';
+import { MailIcon, GlobeIcon, SmsIcon, MessageCircleIcon, PhoneIcon } from '../components/Icons';
 
 const Channels = () => {
   const [messengerStatus, setMessengerStatus] = useState(null);
@@ -191,6 +191,7 @@ const Channels = () => {
   };
 
   const futureChannels = [
+    { name: 'Phone Number', description: 'Connect a phone number for customer support.', Icon: PhoneIcon },
     { name: 'WhatsApp', description: 'Connect WhatsApp for customer support.', Icon: SmsIcon },
     { name: 'Instagram', description: 'Connect Instagram DMs.', Icon: GlobeIcon },
     { name: 'Website Chat', description: 'Embed chat on your website.', Icon: GlobeIcon },
