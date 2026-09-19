@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { FiFileText, FiTrash2, FiUpload, FiLoader, FiDownload } from 'react-icons/fi';
-import { uploadDocument, getDocuments, deleteDocument, downloadDocument, updateDocumentContent } from '../api/api';
+import { uploadAiDocument, getAiDocuments, deleteAiDocument, downloadDocument, updateDocumentContent } from '../api/api';
 import DocumentViewer from '../components/DocumentViewer';
 
 const KnowledgeBase = () => {
@@ -15,8 +15,14 @@ const KnowledgeBase = () => {
   const loadDocuments = async () => {
     try {
       setLoading(true);
-      const res = await getDocuments();
-      setDocuments(res || []);
+      const res = await getAiDocuments();
+      const mappedDocs = (res || []).map(doc => ({
+        ...doc,
+        file_name: doc.original_filename || doc.name || doc.file_name,
+        file_type: doc.mime_type || doc.file_type,
+        updated_at: doc.updated_at || doc.created_at,
+      }));
+      setDocuments(mappedDocs);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -37,7 +43,7 @@ const KnowledgeBase = () => {
     setUploadSuccess(null);
 
     try {
-      await uploadDocument(file);
+      await uploadAiDocument(file, '');
       setUploadSuccess(`Document "${file.name}" uploaded successfully.`);
       await loadDocuments();
       e.target.value = '';
@@ -52,7 +58,7 @@ const KnowledgeBase = () => {
     if (!confirm('Are you sure you want to delete this document?')) return;
 
     try {
-      await deleteDocument(documentId);
+      await deleteAiDocument(documentId);
       await loadDocuments();
     } catch (e) {
       setError(e.message || 'Failed to delete document.');
@@ -154,7 +160,7 @@ const KnowledgeBase = () => {
     <div className="max-w-7xl mx-auto">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900">Knowledge Base</h1>
-        <p className="text-gray-500 mt-1">Upload, view, and edit your documents.</p>
+        <p className="text-gray-500 mt-1">Upload, view, and edit your documents. Supported: TXT, MD, CSV, TSV, JSON, HTML, XML, RTF, PDF, DOCX, XLSX, PPTX, ODT</p>
       </div>
 
       {error && (
@@ -183,7 +189,7 @@ const KnowledgeBase = () => {
             type="file"
             onChange={handleUpload}
             className="hidden"
-            accept=".pdf,.doc,.docx,.txt,.rtf,.odt,.pages,.md,.markdown,.csv,.tsv,.json,.xml,.yaml,.yml,.toml,.ini,.conf,.log,.sql,.js,.jsx,.ts,.tsx,.css,.html,.htm,.png,.jpg,.jpeg,.gif,.webp,.svg,.bmp,.tiff,.tif,.ico,.mp3,.wav,.ogg,.m4a,.flac,.aac,.mp4,.webm,.mov,.mkv,.avi,.zip,.tar,.gz"
+            accept=".txt,.md,.markdown,.csv,.tsv,.json,.html,.htm,.xml,.rtf,.pdf,.docx,.xlsx,.pptx,.odt"
             disabled={uploading}
           />
         </label>
