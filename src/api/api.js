@@ -410,7 +410,7 @@ export const getDocumentContentStream = async (documentId) => {
     Authorization: `Bearer ${token}`,
   };
 
-  const res = await fetch(`${API_BASE}/api/files/documents/${encodePathSegment(documentId)}/content`, {
+  const res = await fetch(`${API_BASE}/api/ai/documents/${encodePathSegment(documentId)}/content`, {
     method: 'GET',
     headers,
   });
@@ -472,7 +472,7 @@ export const downloadDocument = async (documentId, fileName, mimeType) => {
 
 export const updateDocumentContent = async (documentId, content) => {
   const startTime = Date.now();
-  const url = `${API_BASE}/api/files/documents/${encodePathSegment(documentId)}`;
+  const url = `${API_BASE}/api/ai/documents/${encodePathSegment(documentId)}/content`;
   console.log('[Document Save] Starting save', {
     documentId,
     method: 'PUT',
@@ -484,7 +484,7 @@ export const updateDocumentContent = async (documentId, content) => {
   });
 
   try {
-    const result = await authFetch(`/api/files/documents/${encodePathSegment(documentId)}`, {
+    const result = await authFetch(`/api/ai/documents/${encodePathSegment(documentId)}/content`, {
       method: 'PUT',
       body: JSON.stringify({ content }),
     });
