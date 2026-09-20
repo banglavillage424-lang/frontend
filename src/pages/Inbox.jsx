@@ -198,6 +198,14 @@ function normalizeChannel(channel) {
   return map[String(channel).toLowerCase()] || String(channel);
 }
 
+function isConfirmedSentAiReply(result) {
+  const reply = result?.data || result;
+  if (reply?.sent !== undefined && reply?.sent !== null) {
+    return reply.sent === true;
+  }
+  return reply?.status === 'sent';
+}
+
 function deduplicateAndSort(messages) {
   const seen = new Set();
   const result = [];
@@ -1232,6 +1240,16 @@ function ConversationPage() {
     };
   }, [conversationId]);
 
+  useEffect(() => {
+    setPendingSuggestions([]);
+    setAiDraft(null);
+    setAiLoading(false);
+    setAiError(null);
+    setEditingDraft(false);
+    setEditedDraft('');
+    setProcessingSuggestionId(null);
+  }, [conversationId]);
+
   const uniqueMessages = useMemo(() => {
     const seen = new Set();
     const valid = [];
@@ -1659,11 +1677,15 @@ function ConversationPage() {
 
   const handleAcceptSuggestion = async (suggestion, editedText) => {
     if (!suggestion) return;
-    setProcessingSuggestionId(suggestion.id);
+    const suggestionId = suggestion.id;
+    setProcessingSuggestionId(suggestionId);
     try {
       const text = editedText !== undefined ? editedText : (suggestion.reply_text || suggestion.reply || '');
-      await approveAndSendAiReply(suggestion.id, text);
-      await loadPendingSuggestions();
+      const result = await approveAndSendAiReply(suggestionId, text);
+      const confirmed = isConfirmedSentAiReply(result);
+      if (confirmed) {
+        setPendingSuggestions(prev => prev.filter(pending => pending.id !== suggestionId));
+      }
       await refreshMessages();
     } catch (e) {
       setError(e.message || 'Failed to send suggestion.');
@@ -1705,16 +1727,25 @@ function ConversationPage() {
     if (!textToSend.trim() || !conversation) return;
     try {
       if (aiDraft?.aiReplyId) {
-        await approveAndSendAiReply(aiDraft.aiReplyId, textToSend);
+        const aiReplyId = aiDraft.aiReplyId;
+        const result = await approveAndSendAiReply(aiReplyId, textToSend);
+        const confirmed = isConfirmedSentAiReply(result);
+        if (confirmed) {
+          setPendingSuggestions(prev => prev.filter(pending => pending.id !== aiReplyId));
+          setAiDraft(null);
+          setEditingDraft(false);
+          setAiError(null);
+        }
+        await refreshMessages();
       } else {
         const channel = conversation?.channel || 'messenger';
         await sendChannelMessageSafe(channel, conversation.id, textToSend, attachments);
+        setAiDraft(null);
+        setEditingDraft(false);
+        setAiError(null);
+        await refreshMessages();
+        await loadPendingSuggestions();
       }
-      setAiDraft(null);
-      setEditingDraft(false);
-      setAiError(null);
-      await refreshMessages();
-      await loadPendingSuggestions();
     } catch (e) {
       setError(e.message || 'Failed to send approved message.');
     }
