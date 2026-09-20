@@ -59,10 +59,10 @@ function formatFileSize(bytes) {
 function getMessageKey(msg) {
   if (!msg) return null;
   return (
-    msg.client_message_id ||
-    msg.externalId ||
     msg.external_message_id ||
     msg.gmailMessageId ||
+    msg.externalId ||
+    msg.client_message_id ||
     msg.id ||
     msg.timestamp + "|" + msg.sender
   );
@@ -1463,6 +1463,7 @@ function ConversationPage() {
         if (!raw || typeof raw !== 'object') return;
         const updatedMsg = safeMsg(raw);
         if (!updatedMsg) return;
+        const dedupKey = getMessageKey(updatedMsg);
         console.log('[CHAT_REALTIME] UPDATE received', { conversationId, messageId: updatedMsg.id, status: updatedMsg.status });
         dispatch({ type: 'UPDATE_MESSAGE', payload: updatedMsg });
       })
@@ -1535,8 +1536,9 @@ function ConversationPage() {
         filter: `conversation_id=eq.${numericConversationId}`,
       }, (payload) => {
         console.log('[CHAT_REALTIME] event received', { table: 'ai_replies', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
+        const prevLen = pendingSuggestions.length;
         if (payload.new && payload.new.status !== 'pending_approval') {
-          setPendingSuggestions(prev => prev.filter(s => s.id !== payload.new.id));
+          setPendingSuggestions(prev => prev.filter(s => String(s.id) !== String(payload.new.id)));
         } else if (payload.new && payload.new.status === 'pending_approval') {
           setPendingSuggestions(prev => {
             const idx = prev.findIndex(s => s.id === payload.new.id);
@@ -1683,8 +1685,9 @@ function ConversationPage() {
       const text = editedText !== undefined ? editedText : (suggestion.reply_text || suggestion.reply || '');
       const result = await approveAndSendAiReply(suggestionId, text);
       const confirmed = isConfirmedSentAiReply(result);
+      const prevLen = pendingSuggestions.length;
       if (confirmed) {
-        setPendingSuggestions(prev => prev.filter(pending => pending.id !== suggestionId));
+        setPendingSuggestions(prev => prev.filter(pending => String(pending.id) !== String(suggestionId)));
       }
       await refreshMessages();
     } catch (e) {
@@ -1730,8 +1733,9 @@ function ConversationPage() {
         const aiReplyId = aiDraft.aiReplyId;
         const result = await approveAndSendAiReply(aiReplyId, textToSend);
         const confirmed = isConfirmedSentAiReply(result);
+        const prevLen = pendingSuggestions.length;
         if (confirmed) {
-          setPendingSuggestions(prev => prev.filter(pending => pending.id !== aiReplyId));
+          setPendingSuggestions(prev => prev.filter(pending => String(pending.id) !== String(aiReplyId)));
           setAiDraft(null);
           setEditingDraft(false);
           setAiError(null);
