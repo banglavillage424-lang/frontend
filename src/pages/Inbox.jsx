@@ -276,14 +276,18 @@ function chatReducer(state, action) {
       const newMessages = action.payload.map(safeMsg).filter(Boolean);
       const confirmed = state.confirmedClientIds || new Set();
       const base = replaceOptimisticMessages(state.messages, newMessages, confirmed);
-      return { ...state, messages: deduplicateAndSort([...base, ...newMessages]) };
+      const result = deduplicateAndSort([...base, ...newMessages]);
+      console.log('[INBOX-DEBUG]', { source: 'reducer_ADD_MESSAGES', payloadLength: action.payload.length, messageIds: newMessages.map(m => ({ id: m.id, key: getMessageKey(m) })), resultCount: result.length });
+      return { ...state, messages: result };
     }
     case ACTIONS.MERGE_MESSAGES: {
       const serverMessages = action.payload.map(safeMsg).filter(Boolean);
       const confirmed = state.confirmedClientIds || new Set();
       const base = replaceOptimisticMessages(state.messages, serverMessages, confirmed);
       const merged = mergeMessages(base, serverMessages, confirmed);
-      return { ...state, messages: deduplicateAndSort(merged) };
+      const result = deduplicateAndSort(merged);
+      console.log('[INBOX-DEBUG]', { source: 'reducer_MERGE_MESSAGES', payloadLength: action.payload.length, resultCount: result.length });
+      return { ...state, messages: result };
     }
     case ACTIONS.UPDATE_MESSAGE:
       const updatedMessages = state.messages.map(m =>
@@ -291,9 +295,11 @@ function chatReducer(state, action) {
         String(m.id) === String(action.payload.id)
           ? action.payload : m
       );
+      const updateResult = deduplicateAndSort(updatedMessages);
+      console.log('[INBOX-DEBUG]', { source: 'reducer_UPDATE_MESSAGE', payloadId: action.payload.id, payloadKey: getMessageKey(action.payload), resultCount: updateResult.length });
       return {
         ...state,
-        messages: deduplicateAndSort(updatedMessages),
+        messages: updateResult,
       };
     case ACTIONS.REMOVE_MESSAGE: {
       const filtered = state.messages.filter(m =>
@@ -1274,6 +1280,7 @@ function ConversationPage() {
   }, [conversationId]);
 
   useEffect(() => {
+    console.log('[INBOX-DEBUG]', { source: 'setPendingSuggestions_direct', previousLength: pendingSuggestions.length, newLength: 0 });
     setPendingSuggestions([]);
     setAiDraft(null);
     setAiLoading(false);
@@ -1384,11 +1391,16 @@ function ConversationPage() {
     try {
       const data = await getAiRepliesForConversation(conversationId);
       const arr = Array.isArray(data) ? data : [];
-      setPendingSuggestions(prev => mergePendingSuggestions(
-        prev,
-        arr.filter(r => r.status === 'pending_approval'),
-        acceptedSuggestionIdsRef.current
-      ));
+      console.log('[INBOX-DEBUG]', { source: 'loadPendingSuggestions', serverCount: arr.length });
+      setPendingSuggestions(prev => {
+        const merged = mergePendingSuggestions(
+          prev,
+          arr.filter(r => r.status === 'pending_approval'),
+          acceptedSuggestionIdsRef.current
+        );
+        console.log('[INBOX-DEBUG]', { source: 'loadPendingSuggestions', pendingCountAfterMerge: merged.length });
+        return merged;
+      });
     } catch (e) {
       console.error('Failed to load AI suggestions:', e);
     }
@@ -1485,10 +1497,12 @@ function ConversationPage() {
         };
         const dedupKey = getMessageKey(normalized);
         if (!dedupKey) return;
+        const existingMatchingKeys = Array.from(messagesRef.current).map(m => getMessageKey(m));
         const isDuplicate = messagesRef.current.some(m => {
           const k = getMessageKey(m);
           return k && k === dedupKey;
         });
+        console.log('[INBOX-DEBUG]', { source: 'messages_realtime', databaseId: payload.new?.id, messageId: newMsg.id, client_message_id: newMsg.client_message_id, external_message_id: newMsg.external_message_id, gmail_message_id: newMsg.gmailMessageId, externalId: newMsg.externalId, conversation_id: conversationId, sender: newMsg.sender, timestamp: newMsg.timestamp, text: newMsg.text, currentGetMessageKey: getMessageKey(normalized), existingMatchingKeys, action: isDuplicate ? 'duplicate ignored' : 'dispatch ADD_MESSAGES' });
         if (isDuplicate) {
           console.log('[CHAT_REALTIME] duplicate message ignored', { conversationId, messageId: dedupKey });
           return;
@@ -1508,7 +1522,12 @@ function ConversationPage() {
         if (!raw || typeof raw !== 'object') return;
         const updatedMsg = safeMsg(raw);
         if (!updatedMsg) return;
-        const dedupKey = getMessageKey(updatedMsg);
+        const normalized = {
+          ...updatedMsg,
+          externalId: updatedMsg.externalId || updatedMsg.external_message_id || updatedMsg.gmailMessageId,
+        };
+        const dedupKey = getMessageKey(normalized);
+        console.log('[INBOX-DEBUG]', { source: 'messages_realtime_update', databaseId: payload.new?.id, messageId: updatedMsg.id, client_message_id: updatedMsg.client_message_id, external_message_id: updatedMsg.external_message_id, gmail_message_id: updatedMsg.gmailMessageId, externalId: updatedMsg.externalId, conversation_id: conversationId, sender: updatedMsg.sender, timestamp: updatedMsg.timestamp, text: updatedMsg.text, currentGetMessageKey: getMessageKey(normalized), existingMatchingKeys: Array.from(messagesRef.current).map(m => getMessageKey(m)), action: 'dispatch UPDATE_MESSAGE' });
         console.log('[CHAT_REALTIME] UPDATE received', { conversationId, messageId: updatedMsg.id, status: updatedMsg.status });
         dispatch({ type: 'UPDATE_MESSAGE', payload: updatedMsg });
       })
@@ -1542,10 +1561,12 @@ function ConversationPage() {
           console.log('[CHAT_REALTIME] email message missing dedup key, skipped', { conversationId, recordId: raw?.id });
           return;
         }
+        const existingMatchingKeys = Array.from(messagesRef.current).map(m => getMessageKey(m));
         const isDuplicate = messagesRef.current.some(m => {
           const k = getMessageKey(m);
           return k && k === dedupKey;
         });
+        console.log('[INBOX-DEBUG]', { source: 'email_messages_realtime', databaseId: raw.id, messageId: newMsg.id, client_message_id: newMsg.client_message_id, external_message_id: normalizedRow.external_message_id, gmail_message_id: normalizedRow.gmail_message_id, externalId: normalizedRow.externalId, conversation_id: conversationId, sender: newMsg.sender, timestamp: newMsg.timestamp, text: newMsg.text, currentGetMessageKey: getMessageKey(newMsg), existingMatchingKeys, action: isDuplicate ? 'duplicate ignored' : 'dispatch ADD_MESSAGES' });
         if (isDuplicate) {
           console.log('[CHAT_REALTIME] duplicate message ignored', { conversationId, messageId: dedupKey });
           return;
@@ -1569,7 +1590,11 @@ function ConversationPage() {
         console.log('[CHAT_REALTIME] event received', { table: 'ai_replies', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
         if (payload.new && payload.new.status === 'pending_approval') {
           const incomingId = normalizeSuggestionId(payload.new);
-          if (!incomingId || acceptedSuggestionIdsRef.current.has(incomingId)) return;
+          if (!incomingId || acceptedSuggestionIdsRef.current.has(incomingId)) {
+            console.log('[INBOX-DEBUG]', { source: 'ai_replies_realtime_insert', id: payload.new.id, status: payload.new.status, created_at: payload.new.created_at, updated_at: payload.new.updated_at, acceptedSuggestionIdsRefSize: acceptedSuggestionIdsRef.current.size, action: 'ignored' });
+            return;
+          }
+          console.log('[INBOX-DEBUG]', { source: 'ai_replies_realtime_insert', id: payload.new.id, status: payload.new.status, created_at: payload.new.created_at, updated_at: payload.new.updated_at, acceptedSuggestionIdsRefSize: acceptedSuggestionIdsRef.current.size, action: 'added to pendingSuggestions' });
           setPendingSuggestions(prev => {
             if (prev.some(s => normalizeSuggestionId(s) === incomingId)) return prev;
             return [payload.new, ...prev];
@@ -1585,9 +1610,12 @@ function ConversationPage() {
         console.log('[CHAT_REALTIME] event received', { table: 'ai_replies', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
         if (payload.new) {
           const updatedId = normalizeSuggestionId(payload.new);
+          const existsInPending = pendingSuggestions.some(s => normalizeSuggestionId(s) === updatedId);
           if (payload.new.status !== 'pending_approval') {
+            console.log('[INBOX-DEBUG]', { source: 'ai_replies_realtime_update', id: payload.new.id, status: payload.new.status, created_at: payload.new.created_at, updated_at: payload.new.updated_at, action: 'removed' });
             setPendingSuggestions(prev => prev.filter(s => normalizeSuggestionId(s) !== updatedId));
           } else {
+            console.log('[INBOX-DEBUG]', { source: 'ai_replies_realtime_update', id: payload.new.id, status: payload.new.status, created_at: payload.new.created_at, updated_at: payload.new.updated_at, action: existsInPending ? 'updated' : 'added' });
             setPendingSuggestions(prev => {
               const idx = prev.findIndex(s => normalizeSuggestionId(s) === updatedId);
               if (idx === -1) return [payload.new, ...prev];
@@ -1607,6 +1635,7 @@ function ConversationPage() {
         console.log('[CHAT_REALTIME] event received', { table: 'ai_replies', eventType: payload.eventType, recordId: payload.old?.id, conversationId });
         const deletedId = normalizeSuggestionId(payload.old);
         if (!deletedId) return;
+        console.log('[INBOX-DEBUG]', { source: 'ai_replies_realtime_delete', id: payload.old.id, status: payload.old.status, created_at: payload.old.created_at, updated_at: payload.old.updated_at, action: 'removed from pendingSuggestions' });
         setPendingSuggestions(prev => prev.filter(s => normalizeSuggestionId(s) !== deletedId));
       })
       .subscribe((status) => {
@@ -1639,6 +1668,7 @@ function ConversationPage() {
 
   const refreshMessages = useCallback(async () => {
     console.log('[CHAT_REFRESH] start', { conversationId, messageCount: chatState.messages.length, refreshing: refreshingRef.current });
+    console.log('[INBOX-DEBUG]', { source: 'refreshMessages_start', conversationId, messageCountBeforeRefresh: chatState.messages.length });
     if (!conversationId || refreshingRef.current || !mountedRef.current) {
       return;
     }
@@ -1647,6 +1677,7 @@ function ConversationPage() {
     try {
       const msgs = await getMessages(conversationId);
       console.log('[CHAT_REFRESH] response', { conversationId, serverCount: Array.isArray(msgs) ? msgs.length : 'n/a', isArray: Array.isArray(msgs) });
+      console.log('[INBOX-DEBUG]', { source: 'refreshMessages_response', conversationId, serverCount: Array.isArray(msgs) ? msgs.length : 'n/a' });
       if (!mountedRef.current) return;
       if (version !== pollVersionRef.current) {
         console.log('[CHAT_REFRESH] stale poll response ignored', { conversationId, version });
@@ -1654,6 +1685,12 @@ function ConversationPage() {
       }
       const validServer = (Array.isArray(msgs) ? msgs : []).map(safeMsg).filter(Boolean);
       dispatch({ type: 'MERGE_MESSAGES', payload: validServer });
+      const postMergeCount = deduplicateAndSort(mergeMessages(
+        replaceOptimisticMessages(chatState.messages, validServer, new Set(chatState.confirmedClientIds || [])),
+        validServer,
+        new Set(chatState.confirmedClientIds || [])
+      )).length;
+      console.log('[INBOX-DEBUG]', { source: 'refreshMessages_dispatch', resultCountAfterMerge: postMergeCount });
       console.log('[CHAT_REFRESH] state updated', { conversationId });
       setPendingTempIds(new Set());
     } catch (e) {
@@ -1740,21 +1777,27 @@ function ConversationPage() {
   const handleAcceptSuggestion = async (suggestion, editedText) => {
     if (!suggestion) return;
     const suggestionId = suggestion.id;
+    const normalizedId = normalizeSuggestionId(suggestion);
+    console.log('[INBOX-DEBUG]', { source: 'handleAcceptSuggestion_start', suggestionId, normalizedId, text: editedText !== undefined ? editedText : (suggestion.reply_text || suggestion.reply || '') });
     setProcessingSuggestionId(suggestionId);
     try {
       const text = editedText !== undefined ? editedText : (suggestion.reply_text || suggestion.reply || '');
       const result = await approveAndSendAiReply(suggestionId, text);
       const confirmed = isConfirmedSentAiReply(result);
+      console.log('[INBOX-DEBUG]', { source: 'handleAcceptSuggestion_result', confirmed, pendingSuggestionsLengthBeforeRemoval: pendingSuggestions.length });
       if (confirmed) {
-        const normalizedSuggestionId = normalizeSuggestionId(suggestion);
-        if (!normalizedSuggestionId) return;
-        acceptedSuggestionIdsRef.current.add(normalizedSuggestionId);
-        setPendingSuggestions(prev => mergePendingSuggestions(
-          prev,
-          [],
-          acceptedSuggestionIdsRef.current,
-          normalizedSuggestionId
-        ));
+        if (!normalizedId) return;
+        acceptedSuggestionIdsRef.current.add(normalizedId);
+        setPendingSuggestions(prev => {
+          const merged = mergePendingSuggestions(
+            prev,
+            [],
+            acceptedSuggestionIdsRef.current,
+            normalizedId
+          );
+          console.log('[INBOX-DEBUG]', { source: 'handleAcceptSuggestion_removed', pendingSuggestionsLengthAfterRemoval: merged.length });
+          return merged;
+        });
       }
       await refreshMessages();
     } catch (e) {
@@ -1799,16 +1842,22 @@ function ConversationPage() {
       if (aiDraft?.aiReplyId) {
         const aiReplyId = aiDraft.aiReplyId;
         const normalizedAiReplyId = normalizeSuggestionId(aiReplyId);
+        console.log('[INBOX-DEBUG]', { source: 'handleApproveAndSend_start', aiDraftAiReplyId: aiReplyId, normalizedId: normalizedAiReplyId, text: textToSend });
         const result = await approveAndSendAiReply(normalizedAiReplyId, textToSend);
         const confirmed = isConfirmedSentAiReply(result);
+        console.log('[INBOX-DEBUG]', { source: 'handleApproveAndSend_result', confirmed, pendingSuggestionsLengthBeforeRemoval: pendingSuggestions.length });
         if (confirmed) {
           acceptedSuggestionIdsRef.current.add(normalizedAiReplyId);
-          setPendingSuggestions(prev => mergePendingSuggestions(
-            prev,
-            [],
-            acceptedSuggestionIdsRef.current,
-            normalizedAiReplyId
-          ));
+          setPendingSuggestions(prev => {
+            const merged = mergePendingSuggestions(
+              prev,
+              [],
+              acceptedSuggestionIdsRef.current,
+              normalizedAiReplyId
+            );
+            console.log('[INBOX-DEBUG]', { source: 'handleApproveAndSend_removed', pendingSuggestionsLengthAfterRemoval: merged.length });
+            return merged;
+          });
           setAiDraft(null);
           setEditingDraft(false);
           setAiError(null);
@@ -1865,6 +1914,7 @@ function ConversationPage() {
           name: a.name, size: a.size, type: a.type,
         })),
       };
+      console.log('[INBOX-DEBUG]', { source: 'optimistic_insert', tempId, client_message_id: clientMessageId, text: outgoingText, timestamp: optimisticMessage.timestamp });
       setPendingTempIds(prev => new Set([...prev, tempId]));
       dispatch({ type: 'ADD_MESSAGES', payload: [optimisticMessage] });
 
@@ -1907,6 +1957,7 @@ function ConversationPage() {
         return;
       }
 
+      console.log('[INBOX-DEBUG]', { source: 'send_success_remove_optimistic', tempId, client_message_id: clientMessageId });
       dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
       setPendingTempIds(prev => { const next = new Set(prev); next.delete(tempId); return next; });
       await refreshMessages();
@@ -1924,6 +1975,7 @@ function ConversationPage() {
       timestamp: new Date().toISOString(),
       client_message_id: clientMessageId
     };
+    console.log('[INBOX-DEBUG]', { source: 'optimistic_insert', tempId, client_message_id: clientMessageId, text: outgoingText, timestamp: optimisticMessage.timestamp });
     dispatch({ type: 'ADD_MESSAGES', payload: [optimisticMessage] });
     setAttachments([]);
     setNewMessage("");
@@ -1943,6 +1995,7 @@ function ConversationPage() {
       }
 
       console.log('[CHAT_SEND] success', { conversationId, tempId });
+      console.log('[INBOX-DEBUG]', { source: 'send_success_remove_optimistic', tempId, client_message_id: clientMessageId });
       dispatch({ type: 'REMOVE_MESSAGE', payload: clientMessageId });
       setPendingTempIds(prev => {
         const next = new Set(prev);
