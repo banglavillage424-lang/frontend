@@ -23,6 +23,7 @@ const DEFAULT_CHANNEL_STATE = () => ({
   autoReply: false,
   aiReply: true,
   requireHumanApproval: false,
+  letAiFullyHandle: false,
   systemPrompt: '',
   tone: 'professional',
 });
@@ -45,6 +46,7 @@ const BotConfig = () => {
             autoReply: row.auto_reply,
             aiReply: row.ai_reply,
             requireHumanApproval: row.require_human_approval,
+            letAiFullyHandle: row.let_ai_fully_handle || false,
             systemPrompt: row.system_prompt || '',
             tone: row.tone || 'professional',
           };
@@ -81,6 +83,7 @@ const BotConfig = () => {
         auto_reply: state.autoReply,
         ai_reply: state.aiReply,
         require_human_approval: state.requireHumanApproval,
+        let_ai_fully_handle: state.letAiFullyHandle,
         system_prompt: state.systemPrompt,
         tone: state.tone,
       });
@@ -196,8 +199,21 @@ const BotConfig = () => {
                       <span className="slider round"></span>
                     </label>
                   </div>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-gray-700">Let AI Fully Handle</p>
+                      <p className="text-xs text-gray-500">AI sends replies automatically without approval</p>
+                    </div>
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        checked={state.letAiFullyHandle}
+                        onChange={(e) => handleChange(channel, 'letAiFullyHandle', e.target.checked)}
+                      />
+                      <span className="slider round"></span>
+                    </label>
+                  </div>
                 </div>
-
                 <div className="pt-2">
                   <button
                     onClick={() => handleSaveChannel(channel)}

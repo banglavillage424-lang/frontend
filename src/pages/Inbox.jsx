@@ -14,6 +14,7 @@ import {
   getAiRepliesForConversation,
   approveAndSendAiReply,
   rejectAiReply,
+  getBotConfig,
 } from '../api/api';
 import { supabase, useAuth } from '../contexts/AuthContext';
 import { getFriendlyAiError } from '../utils/aiErrors.js';
@@ -383,6 +384,7 @@ function ChatShell({
   onSetEditingDraft,
   onSetEditedDraft,
   showBotPanel,
+  letAiFullyHandle,
   onSetShowBotPanel,
 }) {
   const chatContainerRef = useRef(null);
@@ -604,45 +606,53 @@ function ChatShell({
                       >
                         Cancel Edit
                       </button>
-                      <button
-                        type="button"
-                        onClick={onApproveAndSend}
-                        className="text-xs px-3 py-1.5 min-h-[32px] bg-green-600 text-white rounded hover:bg-green-700 inline-flex items-center gap-1"
-                      >
-                        <Check className="h-3 w-3" />
-                        Approve &amp; Send
-                      </button>
+                      {!letAiFullyHandle && (
+                        <button
+                          type="button"
+                          onClick={onApproveAndSend}
+                          className="text-xs px-3 py-1.5 min-h-[32px] bg-green-600 text-white rounded hover:bg-green-700 inline-flex items-center gap-1"
+                        >
+                          <Check className="h-3 w-3" />
+                          Approve &amp; Send
+                        </button>
+                      )}
                     </>
                   ) : (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSetEditingDraft(true);
-                          onSetEditedDraft(aiDraft.reply || '');
-                        }}
-                        className="text-xs px-3 py-1.5 min-h-[32px] bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 inline-flex items-center gap-1"
-                      >
-                        <Edit3 className="h-3 w-3" />
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onRegenerateAiReply}
-                        disabled={aiLoading}
-                        className="text-xs px-3 py-1.5 min-h-[32px] bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 inline-flex items-center gap-1 disabled:opacity-50"
-                      >
-                        <RefreshCw className={`h-3 w-3 ${aiLoading ? 'animate-spin' : ''}`} />
-                        Regenerate
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onApproveAndSend}
-                        className="text-xs px-3 py-1.5 min-h-[32px] bg-green-600 text-white rounded hover:bg-green-700 inline-flex items-center gap-1"
-                      >
-                        <Check className="h-3 w-3" />
-                        Approve &amp; Send
-                      </button>
+                      {!letAiFullyHandle && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSetEditingDraft(true);
+                              onSetEditedDraft(aiDraft.reply || '');
+                            }}
+                            className="text-xs px-3 py-1.5 min-h-[32px] bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 inline-flex items-center gap-1"
+                          >
+                            <Edit3 className="h-3 w-3" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={onRegenerateAiReply}
+                            disabled={aiLoading}
+                            className="text-xs px-3 py-1.5 min-h-[32px] bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 inline-flex items-center gap-1 disabled:opacity-50"
+                          >
+                            <RefreshCw className={`h-3 w-3 ${aiLoading ? 'animate-spin' : ''}`} />
+                            Regenerate
+                          </button>
+                        </>
+                      )}
+                      {!letAiFullyHandle && (
+                        <button
+                          type="button"
+                          onClick={onApproveAndSend}
+                          className="text-xs px-3 py-1.5 min-h-[32px] bg-green-600 text-white rounded hover:bg-green-700 inline-flex items-center gap-1"
+                        >
+                          <Check className="h-3 w-3" />
+                          Approve &amp; Send
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={onRejectDraft}
@@ -1208,6 +1218,7 @@ function ConversationPage() {
   };
 
   const [showBotPanel, setShowBotPanel] = useState(false);
+  const [letAiFullyHandle, setLetAiFullyHandle] = useState(false);
 
   const { state: chatState, dispatch } = useChatStore([]);
 
@@ -1380,6 +1391,21 @@ function ConversationPage() {
       mountedRef.current = false;
     };
   }, [conversationId, dispatch, loadPendingSuggestions]);
+  useEffect(() => {
+    if (!conversation?.channel || !user?.id) return;
+    const loadBotConfig = async () => {
+      try {
+        const configs = await getBotConfig();
+        const channelConfig = Array.isArray(configs) ? configs.find(c => c.channel === conversation.channel) : null;
+        if (channelConfig) {
+          setLetAiFullyHandle(!!channelConfig.let_ai_fully_handle);
+        }
+      } catch (e) {
+        console.error('Failed to load bot config:', e);
+      }
+    };
+    loadBotConfig();
+  }, [conversation?.channel, user?.id]);
   useEffect(() => {
     if (!supabase || !user?.id || !conversationId || !numericConversationId) return;
 
@@ -1877,6 +1903,7 @@ function ConversationPage() {
           onSetEditedDraft={setEditedDraft}
           showBotPanel={showBotPanel}
           onSetShowBotPanel={setShowBotPanel}
+          letAiFullyHandle={letAiFullyHandle}
         />
       </ChatErrorBoundary>
     );
@@ -1949,13 +1976,4 @@ function CustomerDetailsPage() {
 }
 
 export default Inbox;
-
-
-
-
-
-
-
-
-
 
