@@ -286,13 +286,14 @@ function chatReducer(state, action) {
       return { ...state, messages: deduplicateAndSort(merged) };
     }
     case ACTIONS.UPDATE_MESSAGE:
+      const updatedMessages = state.messages.map(m =>
+        (m.client_message_id && action.payload.client_message_id && m.client_message_id === action.payload.client_message_id) ||
+        String(m.id) === String(action.payload.id)
+          ? action.payload : m
+      );
       return {
         ...state,
-        messages: state.messages.map(m =>
-          (m.client_message_id && action.payload.client_message_id && m.client_message_id === action.payload.client_message_id) ||
-          String(m.id) === String(action.payload.id)
-            ? action.payload : m
-        )
+        messages: deduplicateAndSort(updatedMessages),
       };
     case ACTIONS.REMOVE_MESSAGE: {
       const filtered = state.messages.filter(m =>
