@@ -322,6 +322,37 @@ function useChatStore(initialMessages = []) {
   return { state, dispatch, ACTIONS };
 }
 
+function normalizeSuggestionId(value) {
+  const id = value && typeof value === 'object' ? value.id : value;
+  return id === undefined || id === null ? null : String(id);
+}
+
+function mergePendingSuggestions(current = [], incoming = [], acceptedIds = new Set(), removedId = null) {
+  const removed = normalizeSuggestionId(removedId);
+  const accepted = acceptedIds instanceof Set ? acceptedIds : new Set(acceptedIds || []);
+  const merged = new Map();
+
+  for (const suggestion of Array.isArray(current) ? current : []) {
+    const id = normalizeSuggestionId(suggestion);
+    if (!id || (removed && id === removed) || accepted.has(id) || suggestion?.status !== 'pending_approval') {
+      continue;
+    }
+    merged.set(id, suggestion);
+  }
+
+  for (const suggestion of Array.isArray(incoming) ? incoming : []) {
+    const id = normalizeSuggestionId(suggestion);
+    if (!id || accepted.has(id)) continue;
+    if (suggestion?.status === 'pending_approval') {
+      merged.set(id, suggestion);
+    } else {
+      merged.delete(id);
+    }
+  }
+
+  return Array.from(merged.values());
+}
+
 function useSyncEngine({ conversationId, dispatch }) {
   const requestIdRef = useRef(0);
   const activeConversationIdRef = useRef(conversationId);
@@ -1168,6 +1199,7 @@ function ConversationPage() {
   const [aiEnabled, setAiEnabled] = useState(false);
   const [savingAi, setSavingAi] = useState(false);
   const [pendingSuggestions, setPendingSuggestions] = useState([]);
+  const acceptedSuggestionIdsRef = useRef(new Set());
   const [processingSuggestionId, setProcessingSuggestionId] = useState(null);
   const [numericConversationId, setNumericConversationId] = useState(null);
 
@@ -1352,7 +1384,11 @@ function ConversationPage() {
     try {
       const data = await getAiRepliesForConversation(conversationId);
       const arr = Array.isArray(data) ? data : [];
-      setPendingSuggestions(arr.filter(r => r.status === 'pending_approval'));
+      setPendingSuggestions(prev => mergePendingSuggestions(
+        prev,
+        arr.filter(r => r.status === 'pending_approval'),
+        acceptedSuggestionIdsRef.current
+      ));
     } catch (e) {
       console.error('Failed to load AI suggestions:', e);
     }
@@ -1449,6 +1485,14 @@ function ConversationPage() {
         };
         const dedupKey = getMessageKey(normalized);
         if (!dedupKey) return;
+        const isDuplicate = messagesRef.current.some(m => {
+          const k = getMessageKey(m);
+          return k && k === dedupKey;
+        });
+        if (isDuplicate) {
+          console.log('[CHAT_REALTIME] duplicate message ignored', { conversationId, messageId: dedupKey });
+          return;
+        }
         console.log('[CHAT_REALTIME] INSERT received', { conversationId, hasPayload: !!payload, hasNew: !!payload?.new, messageId: payload?.new?.id });
         console.log('[CHAT_REALTIME] message inserted', { conversationId, messageId: dedupKey });
         dispatch({ type: 'ADD_MESSAGES', payload: [newMsg] });
@@ -1524,8 +1568,10 @@ function ConversationPage() {
       }, (payload) => {
         console.log('[CHAT_REALTIME] event received', { table: 'ai_replies', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
         if (payload.new && payload.new.status === 'pending_approval') {
+          const incomingId = normalizeSuggestionId(payload.new);
+          if (!incomingId || acceptedSuggestionIdsRef.current.has(incomingId)) return;
           setPendingSuggestions(prev => {
-            if (prev.some(s => s.id === payload.new.id)) return prev;
+            if (prev.some(s => normalizeSuggestionId(s) === incomingId)) return prev;
             return [payload.new, ...prev];
           });
         }
@@ -1537,18 +1583,31 @@ function ConversationPage() {
         filter: `conversation_id=eq.${numericConversationId}`,
       }, (payload) => {
         console.log('[CHAT_REALTIME] event received', { table: 'ai_replies', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
-        const prevLen = pendingSuggestions.length;
-        if (payload.new && payload.new.status !== 'pending_approval') {
-          setPendingSuggestions(prev => prev.filter(s => String(s.id) !== String(payload.new.id)));
-        } else if (payload.new && payload.new.status === 'pending_approval') {
-          setPendingSuggestions(prev => {
-            const idx = prev.findIndex(s => s.id === payload.new.id);
-            if (idx === -1) return [payload.new, ...prev];
-            const next = prev.slice();
-            next[idx] = payload.new;
-            return next;
-          });
+        if (payload.new) {
+          const updatedId = normalizeSuggestionId(payload.new);
+          if (payload.new.status !== 'pending_approval') {
+            setPendingSuggestions(prev => prev.filter(s => normalizeSuggestionId(s) !== updatedId));
+          } else {
+            setPendingSuggestions(prev => {
+              const idx = prev.findIndex(s => normalizeSuggestionId(s) === updatedId);
+              if (idx === -1) return [payload.new, ...prev];
+              const next = prev.slice();
+              next[idx] = payload.new;
+              return next;
+            });
+          }
         }
+      })
+      .on('postgres_changes', {
+        event: 'DELETE',
+        schema: 'public',
+        table: 'ai_replies',
+        filter: `conversation_id=eq.${numericConversationId}`,
+      }, (payload) => {
+        console.log('[CHAT_REALTIME] event received', { table: 'ai_replies', eventType: payload.eventType, recordId: payload.old?.id, conversationId });
+        const deletedId = normalizeSuggestionId(payload.old);
+        if (!deletedId) return;
+        setPendingSuggestions(prev => prev.filter(s => normalizeSuggestionId(s) !== deletedId));
       })
       .subscribe((status) => {
         console.log('[CHAT_REALTIME] subscription status', { conversationId, table: 'ai_replies', status });
@@ -1686,9 +1745,16 @@ function ConversationPage() {
       const text = editedText !== undefined ? editedText : (suggestion.reply_text || suggestion.reply || '');
       const result = await approveAndSendAiReply(suggestionId, text);
       const confirmed = isConfirmedSentAiReply(result);
-      const prevLen = pendingSuggestions.length;
       if (confirmed) {
-        setPendingSuggestions(prev => prev.filter(pending => String(pending.id) !== String(suggestionId)));
+        const normalizedSuggestionId = normalizeSuggestionId(suggestion);
+        if (!normalizedSuggestionId) return;
+        acceptedSuggestionIdsRef.current.add(normalizedSuggestionId);
+        setPendingSuggestions(prev => mergePendingSuggestions(
+          prev,
+          [],
+          acceptedSuggestionIdsRef.current,
+          normalizedSuggestionId
+        ));
       }
       await refreshMessages();
     } catch (e) {
@@ -1732,11 +1798,17 @@ function ConversationPage() {
     try {
       if (aiDraft?.aiReplyId) {
         const aiReplyId = aiDraft.aiReplyId;
-        const result = await approveAndSendAiReply(aiReplyId, textToSend);
+        const normalizedAiReplyId = normalizeSuggestionId(aiReplyId);
+        const result = await approveAndSendAiReply(normalizedAiReplyId, textToSend);
         const confirmed = isConfirmedSentAiReply(result);
-        const prevLen = pendingSuggestions.length;
         if (confirmed) {
-          setPendingSuggestions(prev => prev.filter(pending => String(pending.id) !== String(aiReplyId)));
+          acceptedSuggestionIdsRef.current.add(normalizedAiReplyId);
+          setPendingSuggestions(prev => mergePendingSuggestions(
+            prev,
+            [],
+            acceptedSuggestionIdsRef.current,
+            normalizedAiReplyId
+          ));
           setAiDraft(null);
           setEditingDraft(false);
           setAiError(null);
@@ -2012,4 +2084,7 @@ function CustomerDetailsPage() {
 }
 
 export default Inbox;
+
+
+
 
