@@ -58,26 +58,44 @@ function formatFileSize(bytes) {
 
 function getMessageKey(msg) {
   if (!msg) return null;
-  return (
-    msg.external_message_id ||
-    msg.gmailMessageId ||
-    msg.externalId ||
-    msg.client_message_id ||
-    msg.id ||
-    msg.timestamp + "|" + msg.sender
-  );
+  const candidates = [
+    msg.external_message_id,
+    msg.gmailMessageId,
+    msg.externalId,
+    msg.client_message_id,
+    msg.id,
+  ];
+  const key = candidates.find(k => k !== undefined && k !== null && k !== '');
+  return key !== undefined ? String(key) : null;
+}
 }
 
 function safeMsg(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = raw.id || raw.externalId || raw.external_message_id || raw.gmailMessageId;
+  const gmailId = raw.gmail_message_id || raw.gmailMessageId;
+  const id = raw.id || raw.externalId || raw.external_message_id || gmailId || raw.client_message_id;
   if (!id) return null;
   const text = typeof raw.text === 'string' ? raw.text : '';
   const direction = raw.direction === 'outbound' ? 'outbound' : 'inbound';
   const timestamp = typeof raw.timestamp === 'string' && !isNaN(Date.parse(raw.timestamp))
     ? raw.timestamp
     : new Date().toISOString();
-  return { ...raw, id, text, direction, timestamp };
+  return {
+    ...raw,
+    id,
+    text,
+    direction,
+    timestamp,
+    gmailMessageId: gmailId,
+  };
+}
+    ...raw,
+    id,
+    text,
+    direction,
+    timestamp,
+    gmailMessageId: gmailId
+  };
 }
 
 function normalizeEmailMessageRow(raw) {
@@ -511,8 +529,10 @@ function ChatShell({
         </div>
       </div>
       <div ref={chatContainerRef} className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-4 space-y-3 sm:space-y-4">
+        {console.log('[INBOX-RENDER-DEBUG] render start, messages count:', chatState.messages.length);}
         {chatState.messages.map(msg => {
           const safe = safeMsg(msg);
+          console.log('[INBOX-RENDER-DEBUG] rendering msg:', { id: safe.id, key: getMessageKey(safe), text: safe.text?.substring(0,50), direction: safe.direction, timestamp: safe.timestamp });
           if (!safe) return null;
           const timeStr = (() => {
             try {
@@ -1501,17 +1521,13 @@ function ConversationPage() {
         if (!raw || typeof raw !== 'object') return;
         const newMsg = safeMsg(raw);
         if (!newMsg) return;
-        const normalized = {
-          ...newMsg,
-          externalId: newMsg.externalId || newMsg.external_message_id || newMsg.gmailMessageId,
-        };
-        const dedupKey = getMessageKey(normalized);
+        const gmailId = raw.gmail_message_id || raw.gmailMessageId;
+        if (gmailId) {
+          newMsg.id = gmailId;
+        }
+        const dedupKey = getMessageKey(newMsg);
         if (!dedupKey) return;
-        console.log('[INBOX-DEBUG]', { source: 'messages_realtime', databaseId: payload.new?.id, messageId: newMsg.id, client_message_id: newMsg.client_message_id, external_message_id: newMsg.external_message_id, gmail_message_id: newMsg.gmailMessageId, externalId: newMsg.externalId, conversation_id: conversationId, sender: newMsg.sender, timestamp: newMsg.timestamp, text: newMsg.text, currentGetMessageKey: getMessageKey(normalized), action: 'dispatch ADD_MESSAGES' });
-        console.log('[CHAT_REALTIME] INSERT received', { conversationId, hasPayload: !!payload, hasNew: !!payload?.new, messageId: payload?.new?.id });
-        console.log('[CHAT_REALTIME] message inserted', { conversationId, messageId: dedupKey });
-        // Prevent duplicate realtime messages
-        const existingKeys = new Set(messagesRef.current.map(m => getMessageKey(m)));
+        console.log('[INBOX-DEBUG]', { source: 'messages_realtime', databaseId: payload.new?.id, messageId: newMsg.id, client_message_id: newMsg.client_message_id, external_message_id: newMsg.external_message_id, gmail_message_id: newMsg.gmailMessageId, externalId: newMsg.externalId, conversation_id: conversationId, sender: newMsg.sender, timestamp: newMsg.timestamp, text: newMsg.text, currentGetMessageKey: getMessageKey(newMsg), action: 'dispatch ADD_MESSAGES' });
         if (existingKeys.has(dedupKey)) {
           console.log('[INBOX-DEBUG]', { source: 'messages_realtime_duplicate', messageId: dedupKey, action: 'skipped' });
           return;
@@ -2171,6 +2187,9 @@ function CustomerDetailsPage() {
 }
 
 export default Inbox;
+
+
+
 
 
 
