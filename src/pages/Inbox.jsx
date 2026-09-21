@@ -472,9 +472,15 @@ function ChatShell({
             </svg>
           </Link>
           <div className="min-w-0 flex-1">
-            <h2 className="font-semibold truncate">{conversation.customer?.name || 'Messenger Customer'}</h2>
+            <h2 className="font-semibold truncate">{(() => {
+              const customer = Array.isArray(conversation.customer) ? conversation.customer[0] : conversation.customer;
+              return customer?.name || 'Messenger Customer';
+            })()}</h2>
             <p className="text-sm text-gray-500 truncate">
-              {conversation.customer?.external_customer_id || conversation.customer?.email || 'Messenger Customer'}
+              {(() => {
+                const customer = Array.isArray(conversation.customer) ? conversation.customer[0] : conversation.customer;
+                return customer?.external_customer_id || customer?.email || 'Messenger Customer';
+              })()}
             </p>
           </div>
         </div>
@@ -1417,8 +1423,12 @@ function ConversationPage() {
           getMessages(conversationId),
         ]);
 
+        const normalizedConvo = {
+          ...convo,
+          customer: Array.isArray(convo.customer) ? (convo.customer[0] || {}) : (convo.customer || {}),
+        };
         if (mountedRef.current) {
-          setConversation(convo);
+          setConversation(normalizedConvo);
           setNumericConversationId(convo.id);
         }
 
@@ -1497,16 +1507,7 @@ function ConversationPage() {
         };
         const dedupKey = getMessageKey(normalized);
         if (!dedupKey) return;
-        const existingMatchingKeys = Array.from(messagesRef.current).map(m => getMessageKey(m));
-        const isDuplicate = messagesRef.current.some(m => {
-          const k = getMessageKey(m);
-          return k && k === dedupKey;
-        });
-        console.log('[INBOX-DEBUG]', { source: 'messages_realtime', databaseId: payload.new?.id, messageId: newMsg.id, client_message_id: newMsg.client_message_id, external_message_id: newMsg.external_message_id, gmail_message_id: newMsg.gmailMessageId, externalId: newMsg.externalId, conversation_id: conversationId, sender: newMsg.sender, timestamp: newMsg.timestamp, text: newMsg.text, currentGetMessageKey: getMessageKey(normalized), existingMatchingKeys, action: isDuplicate ? 'duplicate ignored' : 'dispatch ADD_MESSAGES' });
-        if (isDuplicate) {
-          console.log('[CHAT_REALTIME] duplicate message ignored', { conversationId, messageId: dedupKey });
-          return;
-        }
+        console.log('[INBOX-DEBUG]', { source: 'messages_realtime', databaseId: payload.new?.id, messageId: newMsg.id, client_message_id: newMsg.client_message_id, external_message_id: newMsg.external_message_id, gmail_message_id: newMsg.gmailMessageId, externalId: newMsg.externalId, conversation_id: conversationId, sender: newMsg.sender, timestamp: newMsg.timestamp, text: newMsg.text, currentGetMessageKey: getMessageKey(normalized), action: 'dispatch ADD_MESSAGES' });
         console.log('[CHAT_REALTIME] INSERT received', { conversationId, hasPayload: !!payload, hasNew: !!payload?.new, messageId: payload?.new?.id });
         console.log('[CHAT_REALTIME] message inserted', { conversationId, messageId: dedupKey });
         dispatch({ type: 'ADD_MESSAGES', payload: [newMsg] });
@@ -1561,19 +1562,37 @@ function ConversationPage() {
           console.log('[CHAT_REALTIME] email message missing dedup key, skipped', { conversationId, recordId: raw?.id });
           return;
         }
-        const existingMatchingKeys = Array.from(messagesRef.current).map(m => getMessageKey(m));
-        const isDuplicate = messagesRef.current.some(m => {
-          const k = getMessageKey(m);
-          return k && k === dedupKey;
-        });
-        console.log('[INBOX-DEBUG]', { source: 'email_messages_realtime', databaseId: raw.id, messageId: newMsg.id, client_message_id: newMsg.client_message_id, external_message_id: normalizedRow.external_message_id, gmail_message_id: normalizedRow.gmail_message_id, externalId: normalizedRow.externalId, conversation_id: conversationId, sender: newMsg.sender, timestamp: newMsg.timestamp, text: newMsg.text, currentGetMessageKey: getMessageKey(newMsg), existingMatchingKeys, action: isDuplicate ? 'duplicate ignored' : 'dispatch ADD_MESSAGES' });
-        if (isDuplicate) {
-          console.log('[CHAT_REALTIME] duplicate message ignored', { conversationId, messageId: dedupKey });
-          return;
-        }
+        console.log('[INBOX-DEBUG]', { source: 'email_messages_realtime', databaseId: raw.id, messageId: newMsg.id, client_message_id: newMsg.client_message_id, external_message_id: normalizedRow.external_message_id, gmail_message_id: normalizedRow.gmail_message_id, externalId: normalizedRow.externalId, conversation_id: conversationId, sender: newMsg.sender, timestamp: newMsg.timestamp, text: newMsg.text, currentGetMessageKey: getMessageKey(newMsg), action: 'dispatch ADD_MESSAGES' });
         const prevCount = messagesRef.current.length;
         dispatch({ type: 'ADD_MESSAGES', payload: [newMsg] });
         console.log('[CHAT_REALTIME] email message added', { conversationId, messageId: dedupKey, prevCount });
+      })
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'email_messages',
+        filter: `conversation_id=eq.${numericConversationId}`,
+      }, (payload) => {
+        console.log('[CHAT_REALTIME] event received', { table: 'email_messages', eventType: payload.eventType, recordId: payload.new?.id, conversationId });
+        const raw = payload.new;
+        if (!raw || typeof raw !== 'object') return;
+        const normalizedRow = normalizeEmailMessageRow(raw);
+        if (!normalizedRow) {
+          console.log('[CHAT_REALTIME] email message normalized to null, skipped', { conversationId, recordId: raw?.id });
+          return;
+        }
+        const updatedMsg = safeMsg(normalizedRow);
+        if (!updatedMsg) {
+          console.log('[CHAT_REALTIME] email message safeMsg returned null, skipped', { conversationId, recordId: raw?.id });
+          return;
+        }
+        const dedupKey = getMessageKey(updatedMsg);
+        if (!dedupKey) {
+          console.log('[CHAT_REALTIME] email message missing dedup key, skipped', { conversationId, recordId: raw?.id });
+          return;
+        }
+        dispatch({ type: 'UPDATE_MESSAGE', payload: updatedMsg });
+        console.log('[CHAT_REALTIME] email message updated', { conversationId, messageId: dedupKey });
       })
       .subscribe((status) => {
         console.log('[CHAT_REALTIME] subscription status', { conversationId, table: 'email_messages', status });
