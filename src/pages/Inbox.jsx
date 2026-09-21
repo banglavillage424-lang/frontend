@@ -1510,6 +1510,12 @@ function ConversationPage() {
         console.log('[INBOX-DEBUG]', { source: 'messages_realtime', databaseId: payload.new?.id, messageId: newMsg.id, client_message_id: newMsg.client_message_id, external_message_id: newMsg.external_message_id, gmail_message_id: newMsg.gmailMessageId, externalId: newMsg.externalId, conversation_id: conversationId, sender: newMsg.sender, timestamp: newMsg.timestamp, text: newMsg.text, currentGetMessageKey: getMessageKey(normalized), action: 'dispatch ADD_MESSAGES' });
         console.log('[CHAT_REALTIME] INSERT received', { conversationId, hasPayload: !!payload, hasNew: !!payload?.new, messageId: payload?.new?.id });
         console.log('[CHAT_REALTIME] message inserted', { conversationId, messageId: dedupKey });
+        // Prevent duplicate realtime messages
+        const existingKeys = new Set(messagesRef.current.map(m => getMessageKey(m)));
+        if (existingKeys.has(dedupKey)) {
+          console.log('[INBOX-DEBUG]', { source: 'messages_realtime_duplicate', messageId: dedupKey, action: 'skipped' });
+          return;
+        }
         dispatch({ type: 'ADD_MESSAGES', payload: [newMsg] });
       })
       .on('postgres_changes', {
@@ -1563,6 +1569,12 @@ function ConversationPage() {
           return;
         }
         console.log('[INBOX-DEBUG]', { source: 'email_messages_realtime', databaseId: raw.id, messageId: newMsg.id, client_message_id: newMsg.client_message_id, external_message_id: normalizedRow.external_message_id, gmail_message_id: normalizedRow.gmail_message_id, externalId: normalizedRow.externalId, conversation_id: conversationId, sender: newMsg.sender, timestamp: newMsg.timestamp, text: newMsg.text, currentGetMessageKey: getMessageKey(newMsg), action: 'dispatch ADD_MESSAGES' });
+        // Prevent duplicate realtime email messages
+        const existingEmailKeys = new Set(messagesRef.current.map(m => getMessageKey(m)));
+        if (existingEmailKeys.has(dedupKey)) {
+          console.log('[INBOX-DEBUG]', { source: 'email_messages_realtime_duplicate', messageId: dedupKey, action: 'skipped' });
+          return;
+        }
         const prevCount = messagesRef.current.length;
         dispatch({ type: 'ADD_MESSAGES', payload: [newMsg] });
         console.log('[CHAT_REALTIME] email message added', { conversationId, messageId: dedupKey, prevCount });
@@ -1795,18 +1807,21 @@ function ConversationPage() {
 
   const handleAcceptSuggestion = async (suggestion, editedText) => {
     if (!suggestion) return;
-    const suggestionId = suggestion.id;
     const normalizedId = normalizeSuggestionId(suggestion);
-    console.log('[INBOX-DEBUG]', { source: 'handleAcceptSuggestion_start', suggestionId, normalizedId, text: editedText !== undefined ? editedText : (suggestion.reply_text || suggestion.reply || '') });
-    setProcessingSuggestionId(suggestionId);
+    if (!normalizedId) {
+      console.log('[INBOX-DEBUG]', { source: 'handleAcceptSuggestion_rejected', reason: 'no_normalized_id' });
+      return;
+    }
+    console.log('[INBOX-DEBUG]', { source: 'handleAcceptSuggestion_start', normalizedId, text: editedText !== undefined ? editedText : (suggestion.reply_text || suggestion.reply) });
+    // Add to accepted set immediately to prevent race-condition re-insertion
+    acceptedSuggestionIdsRef.current.add(normalizedId);
+    setProcessingSuggestionId(normalizedId);
     try {
-      const text = editedText !== undefined ? editedText : (suggestion.reply_text || suggestion.reply || '');
-      const result = await approveAndSendAiReply(suggestionId, text);
+      const text = editedText !== undefined ? editedText : (suggestion.reply_text || suggestion.reply);
+      const result = await approveAndSendAiReply(normalizedId, text);
       const confirmed = isConfirmedSentAiReply(result);
       console.log('[INBOX-DEBUG]', { source: 'handleAcceptSuggestion_result', confirmed, pendingSuggestionsLengthBeforeRemoval: pendingSuggestions.length });
       if (confirmed) {
-        if (!normalizedId) return;
-        acceptedSuggestionIdsRef.current.add(normalizedId);
         setPendingSuggestions(prev => {
           const merged = mergePendingSuggestions(
             prev,
