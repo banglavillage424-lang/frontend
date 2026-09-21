@@ -62,8 +62,8 @@ function getMessageKey(msg) {
     msg.external_message_id,
     msg.gmailMessageId,
     msg.externalId,
-    msg.client_message_id,
     msg.id,
+    msg.client_message_id,
   ];
   const key = candidates.find(k => k !== undefined && k !== null && k !== '');
   return key !== undefined ? String(key) : null;
@@ -257,9 +257,19 @@ function mergeMessages(current, incoming, confirmedClientIds = new Set()) {
     const msg = safeMsg(raw);
     if (!msg) continue;
     const key = getMessageKey(msg);
-    if (key && !existingKeys.has(key)) {
+    if (!key) continue;
+    if (!existingKeys.has(key)) {
       merged.push(msg);
       existingKeys.add(key);
+    } else {
+      const existingIndex = merged.findIndex(m => getMessageKey(m) === key);
+      if (existingIndex !== -1) {
+        const existing = merged[existingIndex];
+        const incomingDefined = Object.fromEntries(
+          Object.entries(msg).filter(([_, v]) => v !== undefined && v !== null)
+        );
+        merged[existingIndex] = { ...existing, ...incomingDefined };
+      }
     }
   }
   return merged.sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
@@ -278,22 +288,27 @@ function chatReducer(state, action) {
   switch (action.type) {
     case ACTIONS.INIT: {
       const sorted = deduplicateAndSort(action.payload);
+      console.log('[INBOX-5S-DEBUG] reducer INIT', { payloadLength: action.payload.length, resultCount: sorted.length, timestamp: Date.now() });
       return { ...state, messages: sorted, loading: false, error: null, confirmedClientIds: new Set() };
     }
     case ACTIONS.ADD_MESSAGES: {
       const newMessages = action.payload.map(safeMsg).filter(Boolean);
+      console.log('[INBOX-5S-DEBUG] reducer ADD_MESSAGES before', { payloadLength: action.payload.length, currentCount: state.messages.length, timestamp: Date.now() });
       const confirmed = state.confirmedClientIds || new Set();
       const base = replaceOptimisticMessages(state.messages, newMessages, confirmed);
       const result = deduplicateAndSort([...base, ...newMessages]);
+      console.log('[INBOX-5S-DEBUG] reducer ADD_MESSAGES after', { resultCount: result.length, timestamp: Date.now() });
       console.log('[INBOX-DEBUG]', { source: 'reducer_ADD_MESSAGES', payloadLength: action.payload.length, messageIds: newMessages.map(m => ({ id: m.id, key: getMessageKey(m) })), resultCount: result.length });
       return { ...state, messages: result };
     }
     case ACTIONS.MERGE_MESSAGES: {
       const serverMessages = action.payload.map(safeMsg).filter(Boolean);
+      console.log('[INBOX-5S-DEBUG] reducer MERGE_MESSAGES before', { payloadLength: action.payload.length, currentCount: state.messages.length, timestamp: Date.now() });
       const confirmed = state.confirmedClientIds || new Set();
       const base = replaceOptimisticMessages(state.messages, serverMessages, confirmed);
       const merged = mergeMessages(base, serverMessages, confirmed);
       const result = deduplicateAndSort(merged);
+      console.log('[INBOX-5S-DEBUG] reducer MERGE_MESSAGES after', { resultCount: result.length, timestamp: Date.now() });
       console.log('[INBOX-DEBUG]', { source: 'reducer_MERGE_MESSAGES', payloadLength: action.payload.length, resultCount: result.length });
       return { ...state, messages: result };
     }
@@ -303,7 +318,9 @@ function chatReducer(state, action) {
         String(m.id) === String(action.payload.id)
           ? action.payload : m
       );
+      console.log('[INBOX-5S-DEBUG] reducer UPDATE_MESSAGE before', { payloadId: action.payload.id, currentCount: state.messages.length, timestamp: Date.now() });
       const updateResult = deduplicateAndSort(updatedMessages);
+      console.log('[INBOX-5S-DEBUG] reducer UPDATE_MESSAGE after', { resultCount: updateResult.length, timestamp: Date.now() });
       console.log('[INBOX-DEBUG]', { source: 'reducer_UPDATE_MESSAGE', payloadId: action.payload.id, payloadKey: getMessageKey(action.payload), resultCount: updateResult.length });
       return {
         ...state,
@@ -380,22 +397,29 @@ function useSyncEngine({ conversationId, dispatch }) {
 
     const syncMessages = async () => {
       const requestId = ++requestIdRef.current;
-      console.log('[SYNC_START]', { conversationId, requestId });
+      console.log('[INBOX-5S-DEBUG] sync tick', { conversationId, requestId, timestamp: Date.now() });
 
       try {
+        console.log('[INBOX-5S-DEBUG] getMessages start', { conversationId, requestId, timestamp: Date.now() });
         const response = await getMessages(conversationId);
-        console.log('[SYNC_SUCCESS]', { conversationId, requestId, messageCount: Array.isArray(response) ? response.length : 0 });
+        console.log('[INBOX-5S-DEBUG] getMessages response', { conversationId, requestId, messageCount: Array.isArray(response) ? response.length : 0, timestamp: Date.now() });
 
         if (requestId !== requestIdRef.current) {
-          console.log('[SYNC_STALE]', { conversationId, requestId, currentRequestId: requestIdRef.current });
+          console.log('[INBOX-5S-DEBUG] sync stale', { conversationId, requestId, currentRequestId: requestIdRef.current, timestamp: Date.now() });
           return;
         }
 
-        if (conversationId !== activeConversationIdRef.current) return;
+        if (conversationId !== activeConversationIdRef.current) {
+          console.log('[INBOX-5S-DEBUG] sync skipped: conversation changed', { conversationId, requestId, activeConversationId: activeConversationIdRef.current, timestamp: Date.now() });
+          return;
+        }
 
+        const incomingIds = (Array.isArray(response) ? response : []).map(m => m.id).filter(Boolean);
+        console.log('[INBOX-5S-DEBUG] incoming message IDs', { conversationId, requestId, ids: incomingIds, timestamp: Date.now() });
+        console.log('[INBOX-5S-DEBUG] dispatch MERGE_MESSAGES', { conversationId, requestId, payloadLength: Array.isArray(response) ? response.length : 0, timestamp: Date.now() });
         dispatch({ type: 'MERGE_MESSAGES', payload: response });
       } catch (e) {
-        console.log('[SYNC_FAILURE]', { conversationId, requestId, error: e.message });
+        console.log('[INBOX-5S-DEBUG] sync failure', { conversationId, requestId, error: e.message, timestamp: Date.now() });
       }
     };
 
@@ -519,10 +543,10 @@ function ChatShell({
         </div>
       </div>
       <div ref={chatContainerRef} className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-4 space-y-3 sm:space-y-4">
-         {console.log('[INBOX-RENDER-DEBUG] render start, messages count:', chatState.messages.length)}
+         {console.log('[INBOX-5S-DEBUG] render start', { conversationId, messagesCount: chatState.messages.length, timestamp: Date.now() })}
         {chatState.messages.map(msg => {
           const safe = safeMsg(msg);
-          console.log('[INBOX-RENDER-DEBUG] rendering msg:', { id: safe.id, key: getMessageKey(safe), text: safe.text?.substring(0,50), direction: safe.direction, timestamp: safe.timestamp });
+          console.log('[INBOX-5S-DEBUG] rendering msg', { conversationId, id: safe.id, key: getMessageKey(safe), text: safe.text?.substring(0,50), direction: safe.direction, timestamp: safe.timestamp, renderTimestamp: Date.now() });
           if (!safe) return null;
           const timeStr = (() => {
             try {
@@ -1337,6 +1361,7 @@ function ConversationPage() {
 
   useEffect(() => {
     messagesRef.current = chatState.messages;
+      console.log('[INBOX-5S-DEBUG] messagesRef updated', { conversationId, count: chatState.messages.length, timestamp: Date.now() });
   }, [chatState.messages]);
 
   useEffect(() => {
@@ -1719,6 +1744,7 @@ function ConversationPage() {
   const refreshMessages = useCallback(async () => {
     console.log('[CHAT_REFRESH] start', { conversationId, messageCount: chatState.messages.length, refreshing: refreshingRef.current });
     console.log('[INBOX-DEBUG]', { source: 'refreshMessages_start', conversationId, messageCountBeforeRefresh: chatState.messages.length });
+      console.log('[INBOX-5S-DEBUG] refreshMessages start', { conversationId, messageCount: chatState.messages.length, timestamp: Date.now() });
     if (!conversationId || refreshingRef.current || !mountedRef.current) {
       return;
     }
@@ -1728,6 +1754,7 @@ function ConversationPage() {
       const msgs = await getMessages(conversationId);
       console.log('[CHAT_REFRESH] response', { conversationId, serverCount: Array.isArray(msgs) ? msgs.length : 'n/a', isArray: Array.isArray(msgs) });
       console.log('[INBOX-DEBUG]', { source: 'refreshMessages_response', conversationId, serverCount: Array.isArray(msgs) ? msgs.length : 'n/a' });
+      console.log('[INBOX-5S-DEBUG] refreshMessages response', { conversationId, serverCount: Array.isArray(msgs) ? msgs.length : 'n/a', timestamp: Date.now() });
       if (!mountedRef.current) return;
       if (version !== pollVersionRef.current) {
         console.log('[CHAT_REFRESH] stale poll response ignored', { conversationId, version });
@@ -1735,12 +1762,14 @@ function ConversationPage() {
       }
       const validServer = (Array.isArray(msgs) ? msgs : []).map(safeMsg).filter(Boolean);
       dispatch({ type: 'MERGE_MESSAGES', payload: validServer });
+      console.log('[INBOX-5S-DEBUG] refreshMessages dispatch MERGE_MESSAGES', { conversationId, timestamp: Date.now() });
       const postMergeCount = deduplicateAndSort(mergeMessages(
         replaceOptimisticMessages(chatState.messages, validServer, new Set(chatState.confirmedClientIds || [])),
         validServer,
         new Set(chatState.confirmedClientIds || [])
       )).length;
       console.log('[INBOX-DEBUG]', { source: 'refreshMessages_dispatch', resultCountAfterMerge: postMergeCount });
+      console.log('[INBOX-5S-DEBUG] refreshMessages after dispatch', { conversationId, resultCount: postMergeCount, timestamp: Date.now() });
       console.log('[CHAT_REFRESH] state updated', { conversationId });
       setPendingTempIds(new Set());
     } catch (e) {
