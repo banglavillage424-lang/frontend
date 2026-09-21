@@ -1520,8 +1520,14 @@ function ConversationPage() {
         console.log('[INBOX-DEBUG]', { source: 'messages_realtime', databaseId: payload.new?.id, messageId: newMsg.id, client_message_id: newMsg.client_message_id, external_message_id: newMsg.external_message_id, gmail_message_id: newMsg.gmailMessageId, externalId: newMsg.externalId, conversation_id: conversationId, sender: newMsg.sender, timestamp: newMsg.timestamp, text: newMsg.text, currentGetMessageKey: getMessageKey(newMsg), action: 'dispatch ADD_MESSAGES' });
         const existingKeys = new Set(messagesRef.current.map(m => getMessageKey(m)));
         if (existingKeys.has(dedupKey)) {
-          console.log('[INBOX-DEBUG]', { source: 'messages_realtime_duplicate', messageId: dedupKey, action: 'skipped' });
-          return;
+          const existingOptimistic = messagesRef.current.some(m => {
+            const safe = safeMsg(m);
+            return safe && safe.client_message_id && !safe.externalId && !safe.gmailMessageId && getMessageKey(safe) === dedupKey;
+          });
+          if (!existingOptimistic) {
+            console.log('[INBOX-DEBUG]', { source: 'messages_realtime_duplicate', messageId: dedupKey, action: 'skipped' });
+            return;
+          }
         }
         dispatch({ type: 'ADD_MESSAGES', payload: [newMsg] });
       })
@@ -1579,8 +1585,14 @@ function ConversationPage() {
         // Prevent duplicate realtime email messages
         const existingEmailKeys = new Set(messagesRef.current.map(m => getMessageKey(m)));
         if (existingEmailKeys.has(dedupKey)) {
-          console.log('[INBOX-DEBUG]', { source: 'email_messages_realtime_duplicate', messageId: dedupKey, action: 'skipped' });
-          return;
+          const existingOptimistic = messagesRef.current.some(m => {
+            const safe = safeMsg(m);
+            return safe && safe.client_message_id && !safe.externalId && !safe.gmailMessageId && getMessageKey(safe) === dedupKey;
+          });
+          if (!existingOptimistic) {
+            console.log('[INBOX-DEBUG]', { source: 'email_messages_realtime_duplicate', messageId: dedupKey, action: 'skipped' });
+            return;
+          }
         }
         const prevCount = messagesRef.current.length;
         dispatch({ type: 'ADD_MESSAGES', payload: [newMsg] });
@@ -2178,6 +2190,7 @@ function CustomerDetailsPage() {
 }
 
 export default Inbox;
+
 
 
 
