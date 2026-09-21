@@ -593,6 +593,7 @@ function ChatShell({
             onAccept={onAcceptSuggestion}
             onReject={onRejectSuggestion}
             processing={processingSuggestionId === suggestion.id}
+            letAiFullyHandle={letAiFullyHandle}
           />
         ))}
 
@@ -859,7 +860,7 @@ function ChatShell({
 }
 
 
-function PendingAiSuggestionCard({ suggestion, onAccept, onReject, processing }) {
+function PendingAiSuggestionCard({ suggestion, onAccept, onReject, processing, letAiFullyHandle }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(suggestion.reply_text || suggestion.reply || '');
   useEffect(() => {
@@ -941,15 +942,17 @@ function PendingAiSuggestionCard({ suggestion, onAccept, onReject, processing })
                 <Edit3 className="h-3 w-3" />
                 Edit
               </button>
-              <button
-                type="button"
-                onClick={() => onReject(suggestion)}
-                disabled={processing}
-                className="text-xs px-3 py-2 min-h-[36px] bg-red-100 text-red-700 rounded hover:bg-red-200 disabled:opacity-50 inline-flex items-center gap-1"
-              >
-                <X className="h-3 w-3" />
-                Reject
-              </button>
+              {!letAiFullyHandle && (
+                <button
+                  type="button"
+                  onClick={() => onReject(suggestion)}
+                  disabled={processing}
+                  className="text-xs px-3 py-2 min-h-[36px] bg-red-100 text-red-700 rounded hover:bg-red-200 disabled:opacity-50 inline-flex items-center gap-1"
+                >
+                  <X className="h-3 w-3" />
+                  Reject
+                </button>
+              )}
             </>
           )}
         </div>
