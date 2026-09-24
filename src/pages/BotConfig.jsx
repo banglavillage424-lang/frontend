@@ -87,6 +87,9 @@ const BotConfig = () => {
         system_prompt: state.systemPrompt,
         tone: state.tone,
       });
+      // Refetch bot config after successful update to ensure local state is consistent
+      const updatedConfig = await getBotConfig();
+      setConfigs(updatedConfig);
       setSaveStatus(`${CHANNEL_META[channel]?.label || channel} saved successfully`);
     } catch (e) {
       setError(e.message);
@@ -107,7 +110,7 @@ const BotConfig = () => {
         <h2 className="page-title">Bot Configuration</h2>
       </div>
       {saveStatus && (
-        <div className={`mt-3 text-sm ${error ? 'text-red-600' : 'text-green-600'}`}>{saveStatus}</div>
+        <div className={`mt-3 text-sm ${error ? "text-red-600" : "text-green-600"}`}>{saveStatus}</div>
       )}
       {error && <div className="mt-2 text-sm text-red-600">{error}</div>}
 
