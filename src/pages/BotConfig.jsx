@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { getBotConfig, updateBotConfig } from '../api/api';
-
 const CHANNEL_META = {
   email: { label: 'Email (Gmail)', description: 'Auto-reply and AI replies for incoming emails' },
   messenger: { label: 'Messenger', description: 'Auto-reply and AI replies for Facebook Messenger' },
@@ -10,14 +9,12 @@ const CHANNEL_META = {
   telegram: { label: 'Telegram', description: 'Auto-reply and AI replies for Telegram' },
   webchat: { label: 'Web Chat', description: 'Auto-reply and AI replies for website chat widget' },
 };
-
 const TONE_OPTIONS = [
   { value: 'professional', label: 'Professional' },
   { value: 'friendly', label: 'Friendly' },
   { value: 'formal', label: 'Formal' },
   { value: 'casual', label: 'Casual' },
 ];
-
 const DEFAULT_CHANNEL_STATE = () => ({
   enabled: false,
   autoReply: false,
@@ -27,31 +24,32 @@ const DEFAULT_CHANNEL_STATE = () => ({
   systemPrompt: '',
   tone: 'professional',
 });
-
+const buildConfigMap = (data) => {
+  const map = {};
+  (Array.isArray(data) ? data : []).forEach((row) => {
+    map[row.channel] = {
+      enabled: row.enabled,
+      autoReply: row.auto_reply,
+      aiReply: row.ai_reply,
+      requireHumanApproval: row.require_human_approval,
+      letAiFullyHandle: row.let_ai_fully_handle || false,
+      systemPrompt: row.system_prompt || '',
+      tone: row.tone || 'professional',
+    };
+  });
+  return map;
+};
 const BotConfig = () => {
   const [configs, setConfigs] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState('');
   const [error, setError] = useState(null);
-
   useEffect(() => {
     const fetchConfigs = async () => {
       try {
         const data = await getBotConfig();
-        const map = {};
-        (Array.isArray(data) ? data : []).forEach((row) => {
-          map[row.channel] = {
-            enabled: row.enabled,
-            autoReply: row.auto_reply,
-            aiReply: row.ai_reply,
-            requireHumanApproval: row.require_human_approval,
-            letAiFullyHandle: row.let_ai_fully_handle || false,
-            systemPrompt: row.system_prompt || '',
-            tone: row.tone || 'professional',
-          };
-        });
-        setConfigs(map);
+        setConfigs(buildConfigMap(data));
       } catch (e) {
         setError(e.message);
       } finally {
@@ -60,7 +58,6 @@ const BotConfig = () => {
     };
     fetchConfigs();
   }, []);
-
   const handleChange = (channel, field, value) => {
     setConfigs((prev) => ({
       ...prev,
@@ -70,7 +67,6 @@ const BotConfig = () => {
       },
     }));
   };
-
   const handleSaveChannel = async (channel) => {
     setSaving(true);
     setSaveStatus('');
@@ -89,7 +85,7 @@ const BotConfig = () => {
       });
       // Refetch bot config after successful update to ensure local state is consistent
       const updatedConfig = await getBotConfig();
-      setConfigs(updatedConfig);
+      setConfigs(buildConfigMap(updatedConfig));
       setSaveStatus(`${CHANNEL_META[channel]?.label || channel} saved successfully`);
     } catch (e) {
       setError(e.message);
@@ -99,11 +95,9 @@ const BotConfig = () => {
       setTimeout(() => setSaveStatus(''), 3000);
     }
   };
-
   if (loading) {
     return <div className="flex items-center justify-center h-64 text-gray-500">Loading bot configuration…</div>;
   }
-
   return (
     <div>
       <div className="flex justify-between items-center">
@@ -113,7 +107,6 @@ const BotConfig = () => {
         <div className={`mt-3 text-sm ${error ? "text-red-600" : "text-green-600"}`}>{saveStatus}</div>
       )}
       {error && <div className="mt-2 text-sm text-red-600">{error}</div>}
-
       <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
         {Object.entries(CHANNEL_META).map(([channel, meta]) => {
           const state = configs[channel] || DEFAULT_CHANNEL_STATE();
@@ -133,7 +126,6 @@ const BotConfig = () => {
                   <span className="slider round"></span>
                 </label>
               </div>
-
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">System Prompt</label>
@@ -145,7 +137,6 @@ const BotConfig = () => {
                     placeholder="Override the default system prompt for this channel..."
                   />
                 </div>
-
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Tone</label>
                   <select
@@ -158,7 +149,6 @@ const BotConfig = () => {
                     ))}
                   </select>
                 </div>
-
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="flex items-center justify-between">
                     <div>
@@ -234,5 +224,4 @@ const BotConfig = () => {
     </div>
   );
 };
-
 export default BotConfig;
